@@ -11,6 +11,7 @@ from typing import Literal
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 from fastapi.responses import StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 from .camera import camera
@@ -63,6 +64,7 @@ async def lifespan(app: FastAPI):
     await run_in_threadpool(camera.stop)
 
 app = FastAPI(title="HexaVision", version="0.1.0", lifespan=lifespan)
+app.mount('/static', StaticFiles(directory=ROOT / 'frontend'), name='static')
 
 @app.get("/")
 async def index(): return FileResponse(ROOT / "frontend/index.html")
@@ -84,7 +86,9 @@ async def camera_status(): return camera.status()
 async def camera_start(): return await run_in_threadpool(camera.start)
 
 @app.post("/api/camera/stop")
-async def camera_stop(): return await run_in_threadpool(camera.stop)
+async def camera_stop():
+    await run_in_threadpool(vision.stop)
+    return await run_in_threadpool(camera.stop)
 
 class CameraConfig(BaseModel):
     width: int = 640
@@ -94,6 +98,7 @@ class CameraConfig(BaseModel):
 
 @app.post("/api/camera/settings")
 async def camera_settings(req: CameraConfig):
+    await run_in_threadpool(vision.stop)
     try: return await run_in_threadpool(camera.configure, req.width, req.height, req.quality, req.rotation)
     except ValueError as exc: raise HTTPException(422, str(exc)) from exc
 
@@ -118,7 +123,7 @@ async def vision_stop(): return await run_in_threadpool(vision.stop)
 class VisionConfig(BaseModel):
     profile: Literal["ECO", "BALANCED", "PERFORMANCE"] = "BALANCED"
     confidence: float = Field(default=.35, ge=.1, le=.95)
-    classes: list[str] = Field(default_factory=lambda: ["person", "chair", "dining table", "bottle", "backpack"], max_length=80)
+    classes: list[str] = Field(default_factory=lambda: ["person", "chair", "dining table", "bottle", "backpack", "cell phone", "tv"], max_length=80)
 
 @app.post("/api/vision/settings")
 async def vision_settings(req: VisionConfig):
@@ -141,8 +146,7 @@ async def vision_track(req: TrackRequest):
 
 @app.post("/api/vision/track/stop")
 async def vision_track_stop():
-    vision.tracker.stop()
-    return vision.status()
+    return vision.stop_tracking()
 
 @app.get("/stream.mjpg")
 async def mjpeg():

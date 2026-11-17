@@ -25,6 +25,7 @@ class CameraService:
         self._frame: Any = None
         self._error: str | None = None
         self._frames = 0
+        self._frame_time = 0.0
         self._fps = 0.0
         self._started = False
         self._lifecycle = threading.RLock()
@@ -70,6 +71,7 @@ class CameraService:
                 self._fps = (len(marks)-1)/(marks[-1]-marks[0]) if len(marks)>1 and marks[-1]>marks[0] else 0
                 with self._lock:
                     # El worker de visión consume el mismo frame capturado; nunca abre otra cámara.
+                    self._frame_time = now
                     self._jpeg = encoded.tobytes(); self._frame = frame; self._frames += 1; self._lock.notify_all()
         except Exception as exc:
             self._error = f"Captura fallida: {type(exc).__name__}: {exc}"
@@ -98,6 +100,10 @@ class CameraService:
             if self._started:
                 self.stop(); return self.start()
             return self.status()
+
+    def frame_timestamp(self, frame_id: int) -> float | None:
+        with self._lock:
+            return self._frame_time if frame_id == self._frames and self._frame is not None else None
 
     def stop(self) -> dict:
         with self._lifecycle:

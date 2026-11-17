@@ -1,22 +1,24 @@
 #!/usr/bin/env python3
-"""Descarga explícita el YOLOv8n ONNX oficial; no se ejecuta durante el arranque."""
+"""Descarga única y verificada de YOLOX Nano; nunca se llama al arrancar."""
+import hashlib
 from pathlib import Path
-from urllib.request import urlretrieve
+from urllib.request import urlopen
 
-URL = "https://github.com/ultralytics/assets/releases/download/v0.0.0/yolov8n.onnx"
-DEST = Path(__file__).resolve().parents[1] / "models" / "yolov8n.onnx"
+URL = 'https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_nano.onnx'
+SHA256 = 'c789161ed43c8269fcd4e67c67eeeb4e80c622da2eb296a20bc6007bd18a0b7d'
+DEST = Path(__file__).resolve().parents[1] / 'models/yolox_nano.onnx'
 
-def main() -> None:
+def main():
+    if DEST.exists() and hashlib.sha256(DEST.read_bytes()).hexdigest() == SHA256:
+        print('Modelo local verificado; no se descarga de nuevo.'); return
     DEST.parent.mkdir(parents=True, exist_ok=True)
-    temporary = DEST.with_suffix(".onnx.part")
-    try:
-        urlretrieve(URL, temporary)
-        if temporary.stat().st_size < 1_000_000:
-            raise RuntimeError("El archivo descargado es demasiado pequeño para ser el modelo esperado")
-        temporary.replace(DEST)
-    finally:
-        temporary.unlink(missing_ok=True)
-    print(f"Modelo descargado: {DEST}")
-    print("Verifica su licencia y origen antes de redistribuirlo; el modelo Ultralytics se ofrece bajo AGPL-3.0 o licencia Enterprise.")
+    with urlopen(URL, timeout=60) as response:
+        data = response.read(10_000_000)
+    if hashlib.sha256(data).hexdigest() != SHA256:
+        raise ValueError('SHA256 del modelo distinto al manifiesto; archivo local conservado')
+    temporary = DEST.with_suffix('.part')
+    temporary.write_bytes(data)
+    temporary.replace(DEST)
+    print('YOLOX Nano verificado:', DEST)
 
-if __name__ == "__main__": main()
+if __name__ == '__main__': main()

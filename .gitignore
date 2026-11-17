@@ -16,3 +16,8 @@ dist/
 *.log
 *.pid
 config/local.*
+
+# Pesos descargados y mediciones locales; no incluir imágenes privadas
+models/*.onnx
+models/*.part
+artifacts/
