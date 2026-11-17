@@ -20,6 +20,7 @@ function render(s) {
   $('#state').textContent = `${s.mode} · ${s.armed?'ARMADO':'DESARMADO'}`;
   if (s.camera) renderCamera(s.camera);
   if (s.vision) updateVision(s.vision);
+  if (s.hands) updateHands(s.hands);
 }
 function renderCamera(s) {
   const img = $('#liveImage');
@@ -83,7 +84,7 @@ function connect() {
   socket=new WebSocket(`${location.protocol==='https:'?'wss':'ws'}://${location.host}/ws/telemetry`);
   socket.onopen=()=>{$('#connection').textContent='Conectado · procesamiento local';};
   socket.onmessage=e=>render(JSON.parse(e.data));
-  socket.onclose=()=>{clearDetections();$('#visionObjects').replaceChildren();$('#connection').textContent='Sin conexión · reconectando…';setTimeout(connect,2000);};
+  socket.onclose=()=>{clearHands();clearDetections();$('#visionObjects').replaceChildren();$('#connection').textContent='Sin conexión · reconectando…';setTimeout(connect,2000);};
   socket.onerror=()=>socket.close();
 }
 setInterval(()=>{
@@ -93,3 +94,28 @@ setInterval(()=>{
 window.addEventListener('resize',()=>drawDetections(latestVision));
 window.addEventListener('blur',()=>{if(latestVision)clearDetections();});
 action(refresh);connect();
+
+let latestHands=null, handsReceived=0;
+const handEdges=[[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[0,17],[17,18],[18,19],[19,20]];
+function toggleHands(){action(async()=>updateHands(await request(latestHands?.enabled?'/api/hands/stop':'/api/hands/start',{})));}
+function clearHands(){const c=$('#handCanvas');c.getContext('2d').clearRect(0,0,c.width,c.height);}
+function updateHands(h){
+  latestHands=h;handsReceived=performance.now();
+  $('#handsToggle').textContent=h.enabled?'Desactivar manos':'Activar manos';
+  $('#handsStatus').textContent=h.error||(h.loading?'Cargando MediaPipe…':!h.enabled?'Manos apagadas':
+    `${h.fps} FPS manos · ${h.latency_ms??'—'} ms · `+(h.hands.length?(h.hands[0].palm_front&&h.hands[0].open?'Palma frontal estimada · mueve a izquierda y derecha':'Mano visible · abre la palma hacia la cámara'):'No se ve una mano'));
+  $('#waveStatus').textContent=h.event?.message||'';drawHands();
+}
+function drawHands(){
+  clearHands();const h=latestHands,img=$('#liveImage'),canvas=$('#handCanvas');
+  if(!h?.enabled||h.age_seconds===null||h.age_seconds+(performance.now()-handsReceived)/1000>=.8||img.hidden||!img.naturalWidth)return;
+  if(!$('#showHands').checked||!h.frame_size||h.frame_size[0]!==img.naturalWidth||h.frame_size[1]!==img.naturalHeight)return;
+  canvas.width=img.naturalWidth;canvas.height=img.naturalHeight;const c=canvas.getContext('2d');c.lineWidth=2;
+  for(const hand of h.hands){
+    const pts=hand.points.map(p=>({x:p.x*canvas.width,y:p.y*canvas.height}));
+    c.strokeStyle=hand.palm_front&&hand.open?'#61efa0':'#ffc760';
+    for(const [a,b] of handEdges){c.beginPath();c.moveTo(pts[a].x,pts[a].y);c.lineTo(pts[b].x,pts[b].y);c.stroke();}
+    c.fillStyle='#fff';for(const p of pts){c.beginPath();c.arc(p.x,p.y,3,0,2*Math.PI);c.fill();}
+  }
+}
+setInterval(()=>{drawHands();if(performance.now()-handsReceived>1000)$('#waveStatus').textContent='';},200);

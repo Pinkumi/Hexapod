@@ -33,3 +33,7 @@ No se ha enviado PWM ni modificado GPIO, alimentación o perfiles Wi-Fi. La prue
 ## Comprobación final breve
 
 Dashboard y JavaScript HTTP 200, JPEG MJPEG real decodificado 640×480, WebSocket DISARMED/ECO, personas detectadas con ID temporal y selección de seguimiento simulado. Apagar/encender IA mantuvo cámara disponible. Se dejó servidor en puerto 8000 con cámara e IA ECO activas para revisión del usuario. Sin autostart habilitado.
+
+## Manos y saludo — continuación
+
+Integrados modelos oficiales MediaPipe con LiteRT (Tasks 1.2.3 falla por requisito AES). Canvas separado de 21 nodos/conexiones y aviso temporal WAVE_DETECTED. Tres pruebas temporales pasaron. Muestra pública: nodos inferidos y dorso rechazado. CSI real: ~5 FPS, 75–111 ms sin mano en la escena; WebSocket y apagado independiente comprobados. Saludo físico completo pendiente de revisión visual del usuario. Véase `docs/hands.md`.
