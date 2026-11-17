@@ -8,7 +8,7 @@ import time
 
 from .detector import COCO_LABELS
 from .yolox import YoloXDetector
-from .tracking import SimulatedHeadTracker
+from .tracking import SimulatedHeadTracker, TemporalIds
 
 PROFILES = {'ECO': (.7, 416), 'BALANCED': (1.5, 416), 'PERFORMANCE': (3., 416)}
 DEFAULT_CLASSES = ['person', 'chair', 'dining table', 'bottle', 'backpack', 'cell phone', 'tv']
@@ -50,6 +50,7 @@ class VisionService:
         self._loading = False
         self._input_size = None
         self.tracker = SimulatedHeadTracker()
+        self._identities = TemporalIds()
 
     def start(self):
         with self._lifecycle:
@@ -109,6 +110,7 @@ class VisionService:
                     if self._stop.is_set(): break
                     if revision != self._revision: continue
                     if not self.camera.status().get('available'): break
+                    self._identities.assign(detections, (frame.shape[1], frame.shape[0]))
                     self._detections = detections
                     self._last_detection = captured
                     self._frame_size = [frame.shape[1], frame.shape[0]]
@@ -160,7 +162,7 @@ class VisionService:
             candidates = [d for d in state['detections'] if d['class'] == target_class]
             if not candidates: raise ValueError('No hay detecciones recientes de esa clase')
             chosen = min(candidates, key=lambda d: (d['center']['x']-center['x'])**2 + (d['center']['y']-center['y'])**2)
-            self.tracker.select(target_class, chosen['center'], tuple(self._frame_size))
+            self.tracker.select(target_class, chosen['center'], tuple(self._frame_size), chosen.get('id'))
         return self.status()
 
     def stop_tracking(self):

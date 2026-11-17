@@ -22,3 +22,14 @@ class SimulatedTrackingTests(unittest.TestCase):
         self.assertTrue(tracker.status()["enabled"])
 
 if __name__ == "__main__": unittest.main()
+
+class TemporalIdentityTests(unittest.TestCase):
+    def test_temporal_ids_match_once_and_expire(self):
+        from app.vision.tracking import TemporalIds
+        tracks=TemporalIds()
+        def item(x): return {'class':'person','center':{'x':x,'y':100}}
+        first=tracks.assign([item(100),item(400)],(640,480),now=1)
+        second=tracks.assign([item(410),item(110)],(640,480),now=2)
+        self.assertEqual([d['id'] for d in second],[first[1]['id'],first[0]['id']])
+        third=tracks.assign([item(410)],(640,480),now=5)
+        self.assertNotIn(third[0]['id'],[d['id'] for d in first])
