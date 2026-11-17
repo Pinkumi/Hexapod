@@ -21,3 +21,8 @@ config/local.*
 models/*.onnx
 models/*.part
 artifacts/
+.native/
+models/*.task
+models/hands/
+core
+core.*

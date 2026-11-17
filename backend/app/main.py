@@ -16,6 +16,7 @@ from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 from .camera import camera
 from .vision.worker import PROFILES, VisionService
+from .vision.hands import HandService
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -49,10 +50,12 @@ class SimRobot:
                 "sensors": {"ultrasonic_cm": None, "imu": None, "battery_v": None},
                 "camera": camera.status(), "vision": {"enabled": False, "fps": 0, "hardware": "INACTIVA"}}
         if "vision" in globals(): result["vision"] = vision.status()
+        if "hands" in globals(): result["hands"] = hands.status()
         return result
 
 robot = SimRobot()
 vision = VisionService(camera)
+hands = HandService(camera)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -60,6 +63,7 @@ async def lifespan(app: FastAPI):
     robot.mode = RobotMode.DISARMED
     robot.armed = False
     yield
+    await run_in_threadpool(hands.stop)
     await run_in_threadpool(vision.stop)
     await run_in_threadpool(camera.stop)
 
@@ -87,6 +91,7 @@ async def camera_start(): return await run_in_threadpool(camera.start)
 
 @app.post("/api/camera/stop")
 async def camera_stop():
+    await run_in_threadpool(hands.stop)
     await run_in_threadpool(vision.stop)
     return await run_in_threadpool(camera.stop)
 
@@ -98,12 +103,25 @@ class CameraConfig(BaseModel):
 
 @app.post("/api/camera/settings")
 async def camera_settings(req: CameraConfig):
+    await run_in_threadpool(hands.stop)
     await run_in_threadpool(vision.stop)
     try: return await run_in_threadpool(camera.configure, req.width, req.height, req.quality, req.rotation)
     except ValueError as exc: raise HTTPException(422, str(exc)) from exc
 
 @app.get("/api/vision/status")
 async def vision_status(): return vision.status()
+
+@app.get('/api/hands/status')
+async def hand_status(): return hands.status()
+
+@app.post('/api/hands/start')
+async def hand_start():
+    result = await run_in_threadpool(hands.start)
+    if result['error'] and not result['enabled']: raise HTTPException(409, result['error'])
+    return result
+
+@app.post('/api/hands/stop')
+async def hand_stop(): return await run_in_threadpool(hands.stop)
 
 @app.get("/api/vision/classes")
 async def vision_classes():
@@ -204,7 +222,7 @@ async def telemetry(ws: WebSocket):
     try:
         while True:
             await ws.send_json(robot.state())
-            await asyncio.sleep(1)
+            await asyncio.sleep(.2 if hands.enabled else 1)
     except WebSocketDisconnect: pass
 
 @app.websocket("/ws/control")
