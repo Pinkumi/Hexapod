@@ -22,6 +22,7 @@ class CameraService:
         self._stop = threading.Event()
         self._lock = threading.Condition()
         self._jpeg: bytes | None = None
+        self._frame: Any = None
         self._error: str | None = None
         self._frames = 0
         self._fps = 0.0
@@ -67,7 +68,8 @@ class CameraService:
                 now = time.monotonic(); marks.append(now); marks = marks[-30:]
                 self._fps = (len(marks)-1)/(marks[-1]-marks[0]) if len(marks)>1 and marks[-1]>marks[0] else 0
                 with self._lock:
-                    self._jpeg = encoded.tobytes(); self._frames += 1; self._lock.notify_all()
+                    # El worker de visión consume el mismo frame capturado; nunca abre otra cámara.
+                    self._jpeg = encoded.tobytes(); self._frame = frame; self._frames += 1; self._lock.notify_all()
         except Exception as exc:
             self._error = f"Captura fallida: {type(exc).__name__}: {exc}"
             with self._lock: self._lock.notify_all()
@@ -78,6 +80,14 @@ class CameraService:
                 self._lock.wait_for(lambda: self._frames > after_frame or not self._started, timeout)
             if self._jpeg is None or self._frames <= after_frame: return None
             return self._frames, self._jpeg
+
+    def latest_frame(self, after_frame: int = 0, timeout: float = 1.0):
+        """Devuelve el fotograma más reciente compartido, descartando los intermedios."""
+        with self._lock:
+            if self._frames <= after_frame:
+                self._lock.wait_for(lambda: self._frames > after_frame or not self._started, timeout)
+            if self._frame is None or self._frames <= after_frame: return None
+            return self._frames, self._frame
 
     def configure(self, width: int, height: int, quality: int, rotation: int) -> dict:
         if (width, height) not in ((640,480),(1296,972),(1920,1080)): raise ValueError("Resolución no permitida")
@@ -97,7 +107,7 @@ class CameraService:
                 try: self._camera.stop(); self._camera.close()
                 except Exception as exc: self._error = f"Cierre fallido: {exc}"
             self._camera = None; self._started = False
-            with self._lock: self._jpeg = None; self._lock.notify_all()
+            with self._lock: self._jpeg = None; self._frame = None; self._lock.notify_all()
             return self.status()
 
 camera = CameraService()
