@@ -121,7 +121,7 @@ async def vision_start():
 async def vision_stop(): return await run_in_threadpool(vision.stop)
 
 class VisionConfig(BaseModel):
-    profile: Literal["ECO", "BALANCED", "PERFORMANCE"] = "BALANCED"
+    profile: Literal["ECO", "BALANCED", "PERFORMANCE"] = "ECO"
     confidence: float = Field(default=.35, ge=.1, le=.95)
     classes: list[str] = Field(default_factory=lambda: ["person", "chair", "dining table", "bottle", "backpack", "cell phone", "tv"], max_length=80)
 

@@ -32,7 +32,7 @@ class VisionService:
         self.model_path = Path(model_path or os.getenv('HEXAVISION_MODEL',
             Path(__file__).resolve().parents[3] / 'models/yolox_nano.onnx'))
         self._factory = detector_factory
-        self.profile, self.confidence, self.classes = 'BALANCED', .35, DEFAULT_CLASSES.copy()
+        self.profile, self.confidence, self.classes = 'ECO', .35, DEFAULT_CLASSES.copy()
         self.enabled, self.error = False, None
         self._thread = None
         self._stop = threading.Event()
