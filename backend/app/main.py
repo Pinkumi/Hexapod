@@ -14,6 +14,7 @@ from fastapi.responses import StreamingResponse
 from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 from .camera import camera
+from .vision.worker import PROFILES, VisionService
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -41,13 +42,16 @@ class SimRobot:
         self.command = Command(direction="stop")
         self.started = datetime.now(timezone.utc)
     def state(self):
-        return {"mode": self.mode, "armed": self.armed, "emergency_stop": self.emergency,
+        result = {"mode": self.mode, "armed": self.armed, "emergency_stop": self.emergency,
                 "command": self.command.model_dump(), "hardware": "SIMULATED",
                 "timestamp": datetime.now(timezone.utc).isoformat(),
                 "sensors": {"ultrasonic_cm": None, "imu": None, "battery_v": None},
                 "camera": camera.status(), "vision": {"enabled": False, "fps": 0, "hardware": "INACTIVA"}}
+        if "vision" in globals(): result["vision"] = vision.status()
+        return result
 
 robot = SimRobot()
+vision = VisionService(camera)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -55,6 +59,7 @@ async def lifespan(app: FastAPI):
     robot.mode = RobotMode.DISARMED
     robot.armed = False
     yield
+    await run_in_threadpool(vision.stop)
     await run_in_threadpool(camera.stop)
 
 app = FastAPI(title="HexaVision", version="0.1.0", lifespan=lifespan)
@@ -90,6 +95,35 @@ class CameraConfig(BaseModel):
 @app.post("/api/camera/settings")
 async def camera_settings(req: CameraConfig):
     try: return await run_in_threadpool(camera.configure, req.width, req.height, req.quality, req.rotation)
+    except ValueError as exc: raise HTTPException(422, str(exc)) from exc
+
+@app.get("/api/vision/status")
+async def vision_status(): return vision.status()
+
+@app.get("/api/vision/classes")
+async def vision_classes():
+    from .vision.detector import COCO_LABELS
+    return {"classes": list(COCO_LABELS), "profiles": {name: {"max_fps": rate, "input_size": size}
+            for name, (rate, size) in PROFILES.items()}}
+
+@app.post("/api/vision/start")
+async def vision_start():
+    result = await run_in_threadpool(vision.start)
+    if result["error"] and not result["enabled"]: raise HTTPException(409, result)
+    return result
+
+@app.post("/api/vision/stop")
+async def vision_stop(): return await run_in_threadpool(vision.stop)
+
+class VisionConfig(BaseModel):
+    profile: Literal["ECO", "BALANCED", "PERFORMANCE"] = "BALANCED"
+    confidence: float = Field(default=.35, ge=.1, le=.95)
+    classes: list[str] = Field(default_factory=lambda: ["person", "chair", "dining table", "bottle", "backpack"], max_length=80)
+
+@app.post("/api/vision/settings")
+async def vision_settings(req: VisionConfig):
+    try:
+        return await run_in_threadpool(vision.configure, profile=req.profile, confidence=req.confidence, classes=req.classes)
     except ValueError as exc: raise HTTPException(422, str(exc)) from exc
 
 @app.get("/stream.mjpg")

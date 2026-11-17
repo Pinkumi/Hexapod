@@ -14,3 +14,13 @@ Instalación y modelo explícitos:
 ```
 
 Ruta de modelo predeterminada: `models/yolov8n.onnx`; se puede cambiar con `HEXAVISION_MODEL`. No se descarga al iniciar el servidor. Pruebas de decoder usan tensores artificiales únicamente para validar geometría/filtros; no son detecciones de cámara.
+
+## API y panel
+
+- `GET /api/vision/status`: estado, detecciones, FPS/latencia, CPU/RAM/temperatura y antigüedad.
+- `GET /api/vision/classes`: categorías COCO y configuración de perfiles.
+- `POST /api/vision/start` y `/api/vision/stop`: IA separada del ciclo de cámara.
+- `POST /api/vision/settings`: perfil, confianza y clases permitidas.
+- `/ws/telemetry`: estado de visión para el panel y las cajas Canvas.
+
+Si no están presentes el runtime, el modelo o la cámara, la IA no se anuncia como activa y el error se muestra en estado; MJPEG sigue siendo independiente. El buffer de captura solo mantiene el frame más reciente, por lo que inferencia lenta descarta automáticamente los anteriores.
