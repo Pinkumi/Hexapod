@@ -1,0 +1,17 @@
+[Unit]
+Description=HexaVision local robot dashboard
+After=network.target
+
+[Service]
+Type=simple
+User=pinkupi
+WorkingDirectory=/home/pinkupi/hexapod
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/home/pinkupi/hexapod/.venv/bin/python -m uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port 8000 --workers 1
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=20
+KillSignal=SIGTERM
+
+[Install]
+WantedBy=multi-user.target
