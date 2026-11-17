@@ -9,6 +9,7 @@ import time
 from typing import Any
 
 from .detector import COCO_LABELS, YoloOnnxDetector
+from .tracking import SimulatedHeadTracker
 
 PROFILES = {"ECO": (0.7, 320), "BALANCED": (1.5, 320), "PERFORMANCE": (3.0, 416)}
 DEFAULT_CLASSES = ["person", "chair", "dining table", "bottle", "backpack"]
@@ -53,6 +54,7 @@ class VisionService:
         self._last_detection = 0.0
         self._marks: deque[float] = deque(maxlen=20)
         self._target_id: str | None = None
+        self.tracker = SimulatedHeadTracker()
 
     def start(self) -> dict:
         with self._lock:
@@ -92,8 +94,16 @@ class VisionService:
                 next_inference = now + 1.0 / rate
                 detections, elapsed = self._detector.detect(frame, confidence=self.confidence, classes=self.classes)
                 finished = time.monotonic()
+                metrics = system_metrics()
+                if metrics["temperature_c"] is not None and metrics["temperature_c"] >= 85:
+                    with self._lock:
+                        self.error = f"Inferencia pausada por temperatura crítica ({metrics['temperature_c']:.1f} °C)"
+                        self.enabled = False
+                        self._detections = []
+                    break
                 with self._lock:
                     self._detections = detections
+                    self.tracker.update(detections, (frame.shape[1], frame.shape[0]))
                     self._last_detection = finished
                     self._latency_ms = round(elapsed, 1)
                     self._marks.append(finished)
@@ -132,6 +142,21 @@ class VisionService:
         with self._lock:
             self.enabled = False; self._thread = None; self._detector = None
             self._detections = []; self._infer_fps = 0.0; self._latency_ms = None; self._last_detection = 0.0
+            self.tracker.stop()
+            return self.status()
+
+    def select_target(self, target_class: str, center: dict) -> dict:
+        with self._lock:
+            if not self.enabled: raise ValueError("Activa la visión antes de elegir un objetivo")
+            if target_class not in self.classes: raise ValueError("La clase objetivo no está habilitada")
+            if self._last_detection and time.monotonic() - self._last_detection >= 2:
+                raise ValueError("Las detecciones están desactualizadas")
+            candidates = [d for d in self._detections if d["class"] == target_class]
+            if not candidates: raise ValueError(f"No hay detecciones actuales de {target_class}")
+            chosen = min(candidates, key=lambda d: ((d["center"]["x"]-center["x"])**2 + (d["center"]["y"]-center["y"])**2))
+            size = self.camera.status().get("frame_size") or [640, 480]
+            width, height = size
+            self.tracker.select(target_class, chosen["center"], (width, height))
             return self.status()
 
     def status(self) -> dict:
@@ -146,7 +171,8 @@ class VisionService:
                     "age_seconds": round(age, 2) if age is not None else None,
                     "camera_fps": self.camera.status().get("fps", 0), "metrics": now,
                     "model": str(self.model_path), "backend": "ONNX Runtime CPU" if self._detector else None,
-                    "target_id": self._target_id, "head_target": None, "error": self.error,
+                    "target_id": self.tracker.target_class if self.tracker.enabled else None,
+                    "head_target": self.tracker.status(), "error": self.error,
                     "hardware": "REAL_CAMERA_SIMULATED_ACTUATORS"}
 
 vision = None

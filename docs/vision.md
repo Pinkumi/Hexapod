@@ -21,6 +21,9 @@ Ruta de modelo predeterminada: `models/yolov8n.onnx`; se puede cambiar con `HEXA
 - `GET /api/vision/classes`: categorías COCO y configuración de perfiles.
 - `POST /api/vision/start` y `/api/vision/stop`: IA separada del ciclo de cámara.
 - `POST /api/vision/settings`: perfil, confianza y clases permitidas.
+- `POST /api/vision/track` selecciona una detección actual por clase/centro; `POST /api/vision/track/stop` cancela el objetivo.
 - `/ws/telemetry`: estado de visión para el panel y las cajas Canvas.
 
 Si no están presentes el runtime, el modelo o la cámara, la IA no se anuncia como activa y el error se muestra en estado; MJPEG sigue siendo independiente. El buffer de captura solo mantiene el frame más reciente, por lo que inferencia lenta descarta automáticamente los anteriores.
+
+El cuello del panel se controla mediante `SimulatedHeadTracker`: aplica un suavizado gradual, límites configurables en código y un estado explícito al perder el objetivo. Sus ángulos son objetivos simulados, no mediciones, y nunca se envían a PWM. El worker pausa la IA si lee temperatura de CPU de 85 °C o superior; la captura MJPEG continúa.

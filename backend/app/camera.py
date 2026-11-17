@@ -30,9 +30,10 @@ class CameraService:
         self._lifecycle = threading.RLock()
 
     def status(self) -> dict:
+        frame_size = ([int(self._frame.shape[1]), int(self._frame.shape[0])] if self._frame is not None else None)
         return {"enabled": self._started, "available": self._started and self._error is None,
                 "fps": round(self._fps, 1), "resolution": [self.settings.width, self.settings.height],
-                "quality": self.settings.quality, "error": self._error, "hardware": "CSI"}
+                "frame_size": frame_size, "quality": self.settings.quality, "error": self._error, "hardware": "CSI"}
 
     def start(self) -> dict:
         with self._lifecycle:

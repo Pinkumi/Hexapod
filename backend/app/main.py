@@ -126,6 +126,24 @@ async def vision_settings(req: VisionConfig):
         return await run_in_threadpool(vision.configure, profile=req.profile, confidence=req.confidence, classes=req.classes)
     except ValueError as exc: raise HTTPException(422, str(exc)) from exc
 
+class PointRequest(BaseModel):
+    x: float = Field(ge=0, allow_inf_nan=False)
+    y: float = Field(ge=0, allow_inf_nan=False)
+
+class TrackRequest(BaseModel):
+    target_class: str
+    center: PointRequest
+
+@app.post("/api/vision/track")
+async def vision_track(req: TrackRequest):
+    try: return await run_in_threadpool(vision.select_target, req.target_class, req.center.model_dump())
+    except ValueError as exc: raise HTTPException(409, str(exc)) from exc
+
+@app.post("/api/vision/track/stop")
+async def vision_track_stop():
+    vision.tracker.stop()
+    return vision.status()
+
 @app.get("/stream.mjpg")
 async def mjpeg():
     async def frames():
