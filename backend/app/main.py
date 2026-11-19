@@ -1,10 +1,9 @@
-"""Servidor HexaVision. Solo simulación; no controla GPIO ni servos."""
+"""HexaVision v0.9: cámara/IA reales y control simulado con salidas físicas bloqueadas."""
 from __future__ import annotations
 
 import asyncio
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
-from enum import StrEnum
 from pathlib import Path
 from typing import Literal
 
@@ -17,57 +16,34 @@ from pydantic import BaseModel, Field
 from .camera import camera
 from .vision.worker import PROFILES, VisionService
 from .vision.hands import HandService
+from .robotics.api import robot, router as robot_router
 
 ROOT = Path(__file__).resolve().parents[2]
 
-class RobotMode(StrEnum):
-    DISARMED = "DISARMED"
-    IDLE = "IDLE"
-    MANUAL = "MANUAL"
-    AUTONOMOUS = "AUTONOMOUS"
-    CALIBRATION = "CALIBRATION"
-    FAULT = "FAULT"
-    EMERGENCY_STOP = "EMERGENCY_STOP"
 
-class Command(BaseModel):
-    direction: Literal["forward", "back", "left", "right", "turn_left", "turn_right", "stop"]
-    speed: float = Field(default=0, ge=0, le=1)
+def robot_state():
+    result = robot.snapshot()
+    result.update(camera=camera.status(), vision=vision.status(), hands=hands.status(),
+                  timestamp=datetime.now(timezone.utc).isoformat())
+    return result
 
-class ModeRequest(BaseModel):
-    mode: Literal["MANUAL", "IDLE", "AUTONOMOUS"]
-
-class SimRobot:
-    def __init__(self):
-        self.mode = RobotMode.DISARMED
-        self.armed = False
-        self.emergency = False
-        self.command = Command(direction="stop")
-        self.started = datetime.now(timezone.utc)
-    def state(self):
-        result = {"mode": self.mode, "armed": self.armed, "emergency_stop": self.emergency,
-                "command": self.command.model_dump(), "hardware": "SIMULATED",
-                "timestamp": datetime.now(timezone.utc).isoformat(),
-                "sensors": {"ultrasonic_cm": None, "imu": None, "battery_v": None},
-                "camera": camera.status(), "vision": {"enabled": False, "fps": 0, "hardware": "INACTIVA"}}
-        if "vision" in globals(): result["vision"] = vision.status()
-        if "hands" in globals(): result["hands"] = hands.status()
-        return result
-
-robot = SimRobot()
 vision = VisionService(camera)
 hands = HandService(camera)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Arranca desarmado siempre. No se inicializa hardware real.
-    robot.mode = RobotMode.DISARMED
-    robot.armed = False
+    robot.hand_source = hands.status
+    robot.vision_source = vision.status
+    robot.start()
     yield
+    await run_in_threadpool(robot.close)
     await run_in_threadpool(hands.stop)
     await run_in_threadpool(vision.stop)
     await run_in_threadpool(camera.stop)
 
-app = FastAPI(title="HexaVision", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="HexaVision", version="0.9.0rc1", lifespan=lifespan)
+app.include_router(robot_router)
 app.mount('/static', StaticFiles(directory=ROOT / 'frontend'), name='static')
 
 @app.get("/")
@@ -78,10 +54,10 @@ async def health(): return {"ok": True, "hardware": "SIMULATED", "mode": robot.m
 
 @app.get("/api/system")
 @app.get("/api/robot/state")
-async def state(): return robot.state()
+async def state(): return robot_state()
 
 @app.get("/api/sensors")
-async def sensors(): return robot.state()["sensors"]
+async def sensors(): return robot_state()["sensors"]
 
 @app.get("/api/camera/status")
 async def camera_status(): return camera.status()
@@ -180,49 +156,13 @@ async def mjpeg():
     if not camera.status()["available"]: raise HTTPException(503, "Cámara apagada o no disponible")
     return StreamingResponse(frames(), media_type="multipart/x-mixed-replace; boundary=frame")
 
-@app.post("/api/robot/arm")
-async def arm():
-    if robot.emergency: raise HTTPException(409, "Libera la parada de emergencia antes de armar")
-    robot.armed, robot.mode = True, RobotMode.IDLE
-    return robot.state()
-
-@app.post("/api/robot/disarm")
-async def disarm():
-    robot.command = Command(direction="stop"); robot.armed = False; robot.mode = RobotMode.DISARMED
-    return robot.state()
-
-@app.post("/api/robot/stop")
-async def stop():
-    robot.command = Command(direction="stop"); robot.armed = False
-    robot.emergency = True; robot.mode = RobotMode.EMERGENCY_STOP
-    return robot.state()
-
-@app.post("/api/robot/reset-stop")
-async def reset_stop():
-    robot.emergency = False; robot.mode = RobotMode.DISARMED; robot.armed = False
-    return robot.state()
-
-@app.post("/api/robot/mode")
-async def set_mode(req: ModeRequest):
-    if req.mode != "IDLE" and not robot.armed: raise HTTPException(409, "Sistema desarmado")
-    robot.command = Command(direction="stop") # cancela marcha previa al cambiar de modo
-    robot.mode = RobotMode(req.mode)
-    return robot.state()
-
-@app.post("/api/robot/command")
-async def command(req: Command):
-    if robot.emergency or not robot.armed or robot.mode != RobotMode.MANUAL:
-        raise HTTPException(409, "Comando rechazado: requiere armado y modo MANUAL")
-    robot.command = req
-    return robot.state()
-
 @app.websocket("/ws/telemetry")
 async def telemetry(ws: WebSocket):
     await ws.accept()
     try:
         while True:
-            await ws.send_json(robot.state())
-            await asyncio.sleep(.2 if hands.enabled else 1)
+            await ws.send_json(robot_state())
+            await asyncio.sleep(.2)
     except WebSocketDisconnect: pass
 
 @app.websocket("/ws/control")
@@ -232,6 +172,7 @@ async def control(ws: WebSocket):
         while True:
             data = await ws.receive_json()
             if data.get("type") == "stop":
-                robot.command = Command(direction="stop")
-            await ws.send_json({"ok": True, "state": robot.state()})
+                with robot.lock:
+                    robot.halt("STOP WebSocket")
+            await ws.send_json({"ok": True, "state": robot_state()})
     except WebSocketDisconnect: pass

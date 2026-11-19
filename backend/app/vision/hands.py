@@ -5,6 +5,7 @@ from pathlib import Path
 import math
 import threading
 import time
+from ..robotics.gestures import candidates
 
 
 class WaveDetector:
@@ -102,7 +103,8 @@ class HandService:
                     center=landmarks[9];width=math.hypot(landmarks[5].x-landmarks[17].x,landmarks[5].y-landmarks[17].y)
                     detected=wave.update(stamp,center.x,center.y,front and opened and category.score>=.7,side,max(.045,width*.55))
                     hands.append({'points':[{'x':p.x,'y':p.y,'z':p.z} for p in landmarks],
-                        'side':side,'confidence':category.score,'palm_front':front,'open':opened,'normal_z':normal})
+                        'side':side,'confidence':category.score,'palm_front':front,'open':opened,'normal_z':normal,
+                        'gestures':sorted(candidates([{'x':p.x,'y':p.y,'z':p.z} for p in world], category.score, front))})
                     if detected:
                         self._event_id+=1;self.event={'id':self._event_id,'type':'WAVE_DETECTED','message':'SALUDO DETECTADO'};self._event_time=now
                 if not hands: wave.update(stamp,0,0,False)
@@ -131,5 +133,5 @@ class HandService:
             fresh=self.enabled and age is not None and age<.8 and self.camera.status()['available']
             return {'enabled':self.enabled,'loading':self.loading,'error':self.error,
                 'hands':deepcopy(self.hands) if fresh else [],'frame_size':self.frame_size,
-                'age_seconds':age,'fps':self.fps if fresh else 0,'latency_ms':self.latency_ms,
+                'frame_timestamp':self._stamp,'age_seconds':age,'fps':self.fps if fresh else 0,'latency_ms':self.latency_ms,
                 'event':self.event if self.enabled and time.monotonic()-self._event_time<3 else None}
