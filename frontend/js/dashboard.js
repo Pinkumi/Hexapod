@@ -3,7 +3,7 @@ const $ = selector => document.querySelector(selector);
 let latestVision = null, receivedAt = 0, socket;
 let lastFrameSize = '', imageRetryAt = 0;
 async function request(url, body) {
-  const options = body === undefined ? {} : {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)};
+  const options = body === undefined ? {} : {method:'POST', headers:{'Content-Type':'application/json', ...(window.controlToken?{'X-Control-Token':window.controlToken}:{})}, body:JSON.stringify(body)};
   const response = await fetch(url, options);
   const data = await response.json();
   if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : data.detail?.error || `HTTP ${response.status}`);
@@ -14,13 +14,14 @@ async function action(task) {
 }
 async function post(url, body={}) { await action(async()=>{await request(url, body); await refresh();}); }
 function mode(mode) { post('/api/robot/mode', {mode}); }
-function cmd(direction) { post('/api/robot/command', {direction,speed:direction==='stop'?0:.25}); }
+function cmd(direction) { if(direction==='stop')post('/api/robot/halt'); else post('/api/robot/command', {direction,speed:$('#speed')?+$('#speed').value/100:.1}); }
 async function refresh() { render(await request('/api/robot/state')); }
 function render(s) {
   $('#state').textContent = `${s.mode} · ${s.armed?'ARMADO':'DESARMADO'}`;
   if (s.camera) renderCamera(s.camera);
   if (s.vision) updateVision(s.vision);
   if (s.hands) updateHands(s.hands);
+  if (window.renderRobot) window.renderRobot(s);
 }
 function renderCamera(s) {
   const img = $('#liveImage');
