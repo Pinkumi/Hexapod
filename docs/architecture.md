@@ -1,9 +1,13 @@
-# Arquitectura actual
+# Arquitectura v0.9.0rc1
 
-`CameraService` sigue siendo el único propietario de Picamera2. Su worker captura y codifica una imagen; mantiene solamente el último JPEG y array BGR. Los espectadores MJPEG y el worker de visión leen esos buffers, sin abrir más cámaras. La codificación JPEG sigue en el worker de captura: separar compresión es una optimización pendiente si las mediciones lo requieren.
+La cámara CSI y la IA conservan sus servicios anteriores. `CameraService` es el único propietario de Picamera2: vídeo, objetos y manos leen su último frame. No se han cambiado los modelos ni aumentado las frecuencias de inferencia.
 
-`VisionService` controla un solo hilo y una sesión ONNX Runtime CPU. Configuración/estado tienen bloqueo corto; el cálculo y la carga del modelo se hacen fuera del bloqueo y del event loop. Un evento solicita apagado y los resultados tardíos se descartan. No se inicia un segundo worker si el anterior aún termina. Estado contiene edad desde la captura y tamaño fuente para el Canvas.
+`robotics/controller.py` sustituye el estado básico de simulación. Un hilo a 20 Hz arbitra calibración, marcha, cabeza, navegación y solicitudes de gestos. Un segundo hilo comprueba cada 100 ms el avance del ciclo y enclava emergencia si se bloquea más de 500 ms. Se mide jitter por ciclo. FastAPI no ejecuta inferencia ni trayectorias dentro de sus corutinas.
 
-`SimulatedHeadTracker` calcula objetivos de cuello; `TemporalIds` asocia detecciones temporalmente. No existe driver de movimiento real. `main.py` conserva REST/WebSockets y monta los assets estáticos del panel existente; `/ws/telemetry` distribuye cámara, IA y estado del robot. No hay red externa en el procesamiento: descarga del modelo es una acción explícita de instalación.
+El único emisor de PWM es ServoController/PCA9685. La fábrica web inyecta exclusivamente `MemoryBus`: todas sus escrituras son memoria. Ninguna variable de entorno ni petición HTTP puede convertirla en hardware real. `POST /api/hardware/enable` devuelve 423. Los drivers físicos están preparados para pruebas con buses inyectados, pero la conexión al runtime físico se realizará en la puesta en marcha supervisada. No hay habilitación automática al completar formularios.
 
-El simulador de movimiento anterior sigue siendo básico. Watchdog/arbitraje, hardware, sensores, marcha y autonomía son etapas pendientes; no deben conectarse a actuadores hasta completar esas capas y calibración.
+`SensorService` permite adquisición separada IMU 20 Hz, ultrasonido 10 Hz y ADC 1 Hz; no abre dispositivos y no está conectado a hardware en esta versión. Sus errores se publican por dispositivo y no terminan el worker. Las pruebas inyectan dispositivos falsos. La telemetría web indica UNAVAILABLE hasta que el operador elija explícitamente un escenario SIMULATED.
+
+El propietario recibe una capacidad aleatoria con lease de 2 s; las órdenes manuales caducan a los 600 ms y se renuevan mientras se mantiene WASD/joystick. La pérdida de lease cancela también cabeza/calibración/autonomía. STOP reduce amplitud de marcha y vuelve al apoyo neutral, con límites de velocidad/aceleración. EMERGENCY_STOP cancela y permanece enclavada. El watchdog de software no sustituye un corte eléctrico externo.
+
+El control actual es para una LAN de confianza: el lease evita concurrencia accidental, pero no es autenticación de usuarios ni protección ante un atacante con acceso a la red. No exponer el servidor al exterior. Antes de habilitar movimiento real se necesita una barrera de acceso y puesta en marcha local apropiada.

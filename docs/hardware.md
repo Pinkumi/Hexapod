@@ -7,3 +7,15 @@ Fuentes de referencia: [documentación oficial FNK0052](https://docs.freenove.co
 ## Actualización 17 noviembre 2026
 
 OV5647 CSI confirmada en el host mediante rpicam y capturas Picamera2. Las ausencias observadas antes eran desde el sandbox, que no expone DMA/vídeo. No se ha hecho auditoría eléctrica del shield ni se ha habilitado PWM. La inferencia local ya usa frames reales; sensores y movimiento permanecen sin conexión física.
+
+## Auditoría 19 noviembre 2026 — v0.9
+
+Baseline limpio: `87efe16`. Se preserva el historial; rama local de respaldo antes de v0.9. Solo se encontró Uvicorn PID 1637 iniciado desde terminal de VS Code; no se encontraron procesos Python de control Freenove ni pigpiod. Esto no garantiza ausencia de cualquier otro consumidor: comprobar de nuevo antes de puesta en marcha.
+
+El host expone gpiochip0/1/4, pero no `/dev/i2c-1`. No se solicitó ningún GPIO, escaneo I²C ni cambio en /boot. El estado del shield es **sin verificar**, no «ausente». Baterías desconectadas por instrucción del usuario y Raspberry alimentada por USB-C.
+
+Dependencias observadas: Python3.13, FastAPI0.163.1, Pydantic2.14.3, Uvicorn0.54, smbus2 0.4.3, gpiozero2.0.1, gpiod2.2, Picamera2 0.3.39, LiteRT2.3, ORT1.32. No se instalaron nuevos modelos ni librerías pesadas.
+
+Referencia oficial fijada a revisión `b7d228cc870b0a802d3768bfcf742f85fa8695f6`: archivos reales `Code/Server/servo.py`, `pca9685.py`, `control.py`, `server.py`, `ultrasonic.py`, `imu.py`, `adc.py`, `led.py`, `parameter.py`, `spi_ledpixel.py`. Descargados para inspección en /tmp, nunca ejecutados ni importados. El código original inicializa PWM y posiciones; el driver nuevo no lo hace al construirse.
+
+PCA 0x41/0x40 y canales confirmados en **código de referencia**, no conexiones del robot. ADS7830 usa entradas 0 y 4; referencia oficial escala con 5×3 V de fondo de escala, que NO se aplica por defecto: falta medir y calibrar divisor/referencia. Sin calibración se publica raw y voltage=null. No se calcula porcentaje de batería. MPU6050 0x68, trigger27/echo22 y LED según revisión quedan pendientes de comprobación física.

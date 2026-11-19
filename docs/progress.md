@@ -37,3 +37,19 @@ Dashboard y JavaScript HTTP 200, JPEG MJPEG real decodificado 640×480, WebSocke
 ## Manos y saludo — continuación
 
 Integrados modelos oficiales MediaPipe con LiteRT (Tasks 1.2.3 falla por requisito AES). Canvas separado de 21 nodos/conexiones y aviso temporal WAVE_DETECTED. Tres pruebas temporales pasaron. Muestra pública: nodos inferidos y dorso rechazado. CSI real: ~5 FPS, 75–111 ms sin mano en la escena; WebSocket y apagado independiente comprobados. Saludo físico completo pendiente de revisión visual del usuario. Véase `docs/hands.md`.
+
+## 19 noviembre 2026 — candidata v0.9.0rc1
+
+Baseline `87efe16` limpio, conservado en `backup/pre-v09-20261119`. Desarrollo por commits locales, sin push por preferencia del usuario.
+
+Implementado: protocolos PCA9685/MPU6050/ADS7830/ultrasonido/LED, servo/calibración persistente, trayectoria quíntica y límites, cinemática/FK/IK y tres marchas, posturas, cabeza manual/seguimiento/escaneo, radar y navegación conservadora, reglas de tres gestos con confirmación temporal, controlador/lease/watchdog y panel de commissioning. Levantar pata solo tiene vista previa geométrica; giro autónomo de evasión sigue bloqueado hasta validar el volumen barrido/estabilidad. El runtime conecta únicamente buses de memoria; los drivers físicos aún no se conectan al servidor.
+
+Validación automatizada: suite de 39 pruebas pasó en 5.73 s en el host, usando hardware inyectado/falso para actuadores/sensores. Una prueba adicional de reglas geométricas OK/palma/puño pasó por separado: 40 casos distintos aprobados. Incluye mapeo, no I/O en constructor, límites, cancelación, continuidad de marcha, trayectoria sostenida/frenado, filtros/ausencia de eco, IMU/ADC/batería, fallos de sensor, lease exclusivo, caducidad, watchdog, E-stop, gestos ambiguos/pérdida/OK aislado, API y WebSockets. Compilación Python, sintaxis de ambos JavaScript con Node de VS Code y git diff --check correctos. La prueba inicial en sandbox quedó bloqueada en TestClient; se terminó y se ejecutó en host. No fue un fallo del controlador.
+
+Servidor anterior PID1637 era Uvicorn desde terminal VS Code. SIGTERM no terminó dentro de 10 s; un SIGINT posterior permitió salida antes de iniciar sustituto. La nueva instancia tiene `--timeout-graceful-shutdown 5`, un worker, puerto8000. No se habilitó systemd.
+
+HTTP real: /, /api/robot/state, /api/camera/status, /api/calibration, /api/hardware/status y /api/greeting/preview: 200. OpenAPI declara versión0.9.0rc1 y 41 rutas. /api/hardware/enable:423 esperado. WebSocket confirma DISARMED, armed=false, physical_outputs_locked=true.
+
+CSI restaurada y JPEG MJPEG real de 25100 bytes decodificado a 640×480×3; no se guardó imagen. Vídeo30 FPS, manos5 FPS y última latencia73.7 ms durante comprobación breve; IA de objetos se dejó apagada como estaba. Jitter de control0.2 ms en última muestra, máximo61.97 ms durante arranque/restauración; no constituye garantía de tiempo real. Reporte local ignorado por Git: artifacts/v09-http-validation.json.
+
+No se hizo diagnóstico I²C ni prueba de actuadores/LED/sensores físicos. El host no expone /dev/i2c-1. Alimentación actual USB-C; baterías desconectadas y usuario avisará antes de etapa física. Pendientes: mediciones/polaridad/alimentación, Echo/revisiónLED, identificación de canales/cuello, offsets reales, calibración individual, postura soportando peso, marcha y evasión real. No se declara robot físicamente funcional.
