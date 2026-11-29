@@ -22,11 +22,12 @@ function render(s) {
   if (s.vision) updateVision(s.vision);
   if (s.hands) updateHands(s.hands);
   if (window.renderRobot) window.renderRobot(s);
+  if (window.renderServoTests && s.servo_tests) window.renderServoTests(s.servo_tests);
 }
 function renderCamera(s) {
   const img = $('#liveImage');
   $('#camfps').textContent = `${s.available?s.fps:0} FPS · ${(s.frame_size||s.resolution).join('×')}`;
-  $('#cammsg').textContent = s.error || (s.available ? 'CSI real · motores simulados' : 'Cámara apagada');
+  $('#cammsg').textContent = s.error || (s.available ? 'CSI real · ver estado en Servo Test Center' : 'Cámara apagada');
   if (s.available) {
     img.hidden = false;
     if (!img.getAttribute('src') && Date.now() >= imageRetryAt) img.src = `/stream.mjpg?t=${Date.now()}`;

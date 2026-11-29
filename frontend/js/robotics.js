@@ -19,7 +19,7 @@ setInterval(async()=>{
 },200);
 const keys={w:'forward',s:'back',a:'turn_left',d:'turn_right'};
 window.addEventListener('keydown',e=>{
-  if(/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;
+  if(/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)||window.servoTestActive)return;
   if(keys[e.key.toLowerCase()]){e.preventDefault();heldDirection=keys[e.key.toLowerCase()];}
   if(e.code==='Space'){e.preventDefault();releaseMotion();}
 });
@@ -55,7 +55,7 @@ function setScenario(enabled){post('/api/simulation/sensors',{enabled,distance_c
 function setLEDs(){const h=$('#ledColor').value;post('/api/leds',{rgb:[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)),brightness:+$('#ledBrightness').value/100});}
 window.renderRobot=function(s){
   robotSnapshot=s;
-  $('#hardwareLock').textContent=s.physical_lock_reason+' · SALIDAS FÍSICAS BLOQUEADAS';
+  $('#hardwareLock').textContent=s.servo_tests?.output_may_hold?'Hay una señal física individual activa o incierta: revisa Servo Test Center':s.physical_lock_reason+' · marcha física bloqueada';
   $('#controlState').textContent=`${window.controlToken?'Este navegador tiene una sesión':'Sin sesión propia'} · propietario ${s.controller.owned?'activo':'ninguno'} · jitter ${s.controller.jitter_ms} ms · ${s.fault||'sin fallo'}`;
   $('#gestureState').textContent=`Gesto confirmado: ${s.gesture||'ninguno'} · modo ${s.mode}`;
   const cal=s.calibration,select=$('#servoSelect');
