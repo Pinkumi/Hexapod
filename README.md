@@ -1,6 +1,6 @@
-# HexaVision v0.9.0rc1
+# HexaVision v0.9.0rc2
 
-Panel local FastAPI para el hexápodo. **Cámara CSI e inferencia reales; motores y seguimiento de cuello simulados.** No se activan GPIO, I²C ni PWM.
+Panel local FastAPI para el hexápodo. **Cámara CSI e inferencia reales; motores y seguimiento de cuello simulados.** El arranque no activa GPIO, I²C ni PWM. Servo Test Center permite una prueba física individual con autorización explícita; marcha y gestos siguen simulados.
 
 ## Ejecutar en la Raspberry
 
@@ -47,7 +47,7 @@ Implementados: drivers con buses inyectados, calibración persistente, cinemáti
 
 ## Puesta en marcha v0.9
 
-**No conectar ambas baterías por una indicación de software.** Actualmente la Raspberry usa USB-C; verificar con el operador la alimentación CTRL y evitar dos fuentes simultáneas. No se activó ningún actuador durante desarrollo. Arranque siempre desarmado, salidas físicas bloqueadas, sin barridos ni centrado automático.
+**Comprobar las fuentes y la tensión de salida del shield antes de un primer pulso.** El usuario ahora indica baterías a CTRL/LOAD y servos sueltos conectados al shield; medición de rail y situación USB-C pendientes. No se activó ningún actuador durante desarrollo. Arranque siempre desarmado, salidas físicas bloqueadas, sin barridos ni centrado automático.
 
 Para probar el panel sin motores: tomar control exclusivo; desarmado, inyectar un escenario de sensores explícitamente simulado; armar simulación; Servo Calibration; identificar/configurar/calibrar los canales que se van a ensayar; elegir MANUAL y mantener WASD o joystick. La marcha necesita 18 patas calibradas. Elegir GESTURE_CONTROL para probar decisiones de OK/Fist/Palma con manos y cámara activadas. STOP normal y emergencia son botones distintos.
 
@@ -62,3 +62,19 @@ Diagnóstico manual posterior, **solo tras auditoría y autorización**:
 ```
 
 Este comando no configura PWM ni despierta IMU. No es un escaneo indiscriminado: consulta únicamente 0x40, 0x41, 0x48 y 0x68. Sin /dev/i2c-1 no realiza ninguna operación. No se ejecutó en esta entrega.
+
+
+## Servo Test Center (pruebas físicas individuales)
+
+[Procedimiento completo del primer servo](docs/servo_calibration.md) · [Resultados físicos](docs/servo_test_results.md) · [Diagnóstico eléctrico](docs/power_diagnostics.md).
+
+El panel tiene siete grupos (patas1–6 y cabeza), mapa físico editable, checklist, autorización de referencia y pasos individuales de hasta2°. No mueve automáticamente varios servos. Solo marca VERIFICADO tras pasos positivos/negativos y confirmación visual del operador. La posición es comandada, no medida.
+
+```sh
+# Consulta sin PWM (puede indicar que falta habilitar I²C):
+.venv/bin/python scripts/servo_test_diagnose.py
+# Clave local para pegar solo en el panel de pruebas:
+.venv/bin/python scripts/servo_test_access.py
+```
+
+Antes de usar MOVER: desarmar simulación, tomar control, diagnosticar, configurar referencia mecánica/pulso, completar comprobaciones, PREPARAR PRUEBA y autorizar explícitamente APLICAR REFERENCIA. STOP cancela trayectoria y mantiene PWM; DESHABILITAR retira solo la señal seleccionada. Un reinicio no corta por sí mismo la señal retenida en el PCA ni reanuda comandos.

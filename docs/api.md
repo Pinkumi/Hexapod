@@ -36,3 +36,21 @@ Las detecciones incluyen id temporal, clase, confianza, box {x,y,width,height}, 
 - `/api/hardware/enable` POST: siempre423 durante esta fase.
 
 OpenAPI es la referencia de campos y validaciones. Las rutas CSI/IA/manos/stream y /ws/telemetry se mantienen. /ws/control solo acepta STOP; las órdenes manuales usan REST con lease y caducidad600 ms. Telemetría se publica a5 Hz.
+
+## v0.9.0rc2 — Servo Test Center físico aislado
+
+Prefijo `/api/servo-tests`. GET `/status` no abre hardware y no revela nonce ni clave. Todas las mutaciones excepto STOP/emergencia requieren `X-Servo-Key` (archivo local0600 generado por SSH), `X-Control-Token` válido y origen coincidente si el navegador envía Origin. La autorización para el primer pulso es independiente de esos permisos.
+
+- POST `/diagnose`: lecturas dirigidas; no configura PCA ni hace PWM.
+- POST `/mapping/{name}` `{changes:{...}}`: mapa físico, invalidando resultado anterior; no se edita mientras hay salida/preparación activa.
+- POST `/prepare` `{servo,checklist}`: crea preparación y devuelve authorization_id privado; sin PWM.
+- POST `/activate-reference` `{authorization_id,confirm_first_pulse:true}`: primera escritura de configuración y un único pulso de referencia, tras todas las barreras. No ejecutar como prueba HTTP automática sobre hardware.
+- POST `/move` `{delta}`: paso individual absoluto≤2°, rechazo de cero/no finito, sin cola.
+- POST `/stop` o `/emergency`: cancela futuros pasos, conserva señal. Emergencia queda enclavada.
+- POST `/disable` `{secured:true}`: retira solo la señal seleccionada.
+- POST `/result` `{verified,observed_positive,observed_negative,correct_joint,note}`: evidencia declarada por operador; exige pasos completados en ambos sentidos para verificar.
+- POST `/reset` `{reviewed:true}`: solo sin salida activa/incierta, queda DISARMED.
+- POST `/adc`: configuración contrastada con multímetro y umbrales, solo antes de preparar; no hay valores nominales inventados.
+- GET `/results`: últimos200 eventos, requiere clave/lease; archivo local conserva historial completo.
+
+Los STOP globales REST y /ws/control cancelan también la prueba física. Armar simulación se rechaza durante preparación, salida activa, fallo o emergencia físicos. No se conecta el PWM real al controlador de marchas existente. La vieja ruta /api/hardware/enable permanece bloqueada para habilitación general.

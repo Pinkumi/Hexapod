@@ -1,4 +1,8 @@
-# Seguridad v0.9 — estado de puesta en marcha
+# Seguridad — pruebas individuales supervisadas
+
+**Actualización29/11/2026 (v0.9.0rc2):** Servo Test Center puede emitir PWM real únicamente con clave local, lease, checklist, referencia mecánica y autorización explícita de un canal. El arranque y PREPARAR PRUEBA no escriben PWM. STOP físico conserva la señal; deshabilitar requiere confirmación aparte. Marcha/IA/gestos siguen aislados en MemoryBus. No se ha emitido PWM durante el desarrollo. Ver [procedimiento actual](servo_calibration.md) y [diagnóstico eléctrico](power_diagnostics.md).
+
+## Registro anterior v0.9.0rc1 (sustituido por la actualización anterior)
 
 La aplicación arranca DISARMED. Ningún constructor ni arranque del servidor abre I²C, GPIO, SPI o inicializa servos. El runtime inyecta solo MemoryBus y LEDs simulados; no existe modo hardware seleccionable por HTTP. La cámara CSI y la IA sí usan hardware real. EMERGENCY_STOP queda enclavada aunque se pida desarmar/cambiar modo; reset explícito deja DISARMED.
 
