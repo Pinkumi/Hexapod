@@ -96,16 +96,22 @@ def arm(x_control_token: str | None = Header(default=None)):
 
 @router.post('/api/robot/disarm')
 def disarm():
+    from ..commissioning.api import manager
+    manager.stop(reason='Desarmado global: conservar señal del servo individual')
     return call(robot.halt, 'Desarmado', False, True)
 
 
 @router.post('/api/robot/stop')
 def emergency():
+    from ..commissioning.api import manager
+    manager.stop(emergency=True)
     return call(robot.halt, 'EMERGENCY_STOP', True)
 
 
 @router.post('/api/robot/halt')
 def halt():
+    from ..commissioning.api import manager
+    manager.stop()
     return call(robot.halt, 'STOP operador')
 
 
@@ -199,14 +205,19 @@ def leds(req: LEDRequest, x_control_token: str | None = Header(default=None)):
 
 @router.get('/api/hardware/status')
 def hardware():
-    return {'physical_outputs_locked': True, 'i2c_nodes': [str(p) for p in Path('/dev').glob('i2c-*')],
-            'detected_devices': None, 'reason': 'Sin diagnóstico: alimentación pendiente de verificar',
+    from ..commissioning.api import manager
+    tests = manager.status()
+    return {'physical_outputs_locked': not tests['output_may_hold'],
+            'walking_outputs_locked': True, 'individual_test_state': tests['state'],
+            'i2c_nodes': [str(p) for p in Path('/dev').glob('i2c-*')],
+            'detected_devices': (tests['diagnostics'] or {}).get('devices'),
+            'reason': 'Pruebas individuales exclusivamente mediante Servo Test Center',
             'reference_addresses': ['0x40', '0x41', '0x48', '0x68']}
 
 
 @router.post('/api/hardware/enable')
 def enable():
-    raise HTTPException(423, 'Salidas físicas bloqueadas en v0.9: falta puesta en marcha eléctrica y mecánica autorizada')
+    raise HTTPException(423, 'Marcha física bloqueada: usa Servo Test Center para pruebas individuales autorizadas')
 
 
 class Posture(StrictModel):

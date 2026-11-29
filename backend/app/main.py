@@ -1,4 +1,4 @@
-"""HexaVision v0.9: cámara/IA reales y control simulado con salidas físicas bloqueadas."""
+"""Cámara/IA y simulación conservadas; prueba física individual con autorización explícita."""
 from __future__ import annotations
 
 import asyncio
@@ -17,12 +17,16 @@ from .camera import camera
 from .vision.worker import PROFILES, VisionService
 from .vision.hands import HandService
 from .robotics.api import robot, router as robot_router
+from .commissioning.api import router as servo_router
+from .commissioning import api as commissioning
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
 def robot_state():
     result = robot.snapshot()
+    result["servo_tests"] = commissioning.manager.status()
+    result["physical_outputs_locked"] = not commissioning.manager.output_possible
     result.update(camera=camera.status(), vision=vision.status(), hands=hands.status(),
                   timestamp=datetime.now(timezone.utc).isoformat())
     return result
@@ -36,14 +40,20 @@ async def lifespan(app: FastAPI):
     robot.hand_source = hands.status
     robot.vision_source = vision.status
     robot.start()
+    commissioning.manager.owner_alive = lambda token: bool(token and token == robot.owner and robot.clock() < robot.owner_expires)
+    commissioning.manager.blocked_by_robot = lambda: robot.armed or robot.emergency
+    robot.external_blocker = commissioning.manager.blocks_other_control
+    commissioning.manager.start()
     yield
+    await run_in_threadpool(commissioning.manager.close)
     await run_in_threadpool(robot.close)
     await run_in_threadpool(hands.stop)
     await run_in_threadpool(vision.stop)
     await run_in_threadpool(camera.stop)
 
-app = FastAPI(title="HexaVision", version="0.9.0rc1", lifespan=lifespan)
+app = FastAPI(title="HexaVision", version="0.9.0rc2", lifespan=lifespan)
 app.include_router(robot_router)
+app.include_router(servo_router)
 app.mount('/static', StaticFiles(directory=ROOT / 'frontend'), name='static')
 
 @app.get("/")
@@ -174,5 +184,6 @@ async def control(ws: WebSocket):
             if data.get("type") == "stop":
                 with robot.lock:
                     robot.halt("STOP WebSocket")
+                await run_in_threadpool(commissioning.manager.stop)
             await ws.send_json({"ok": True, "state": robot_state()})
     except WebSocketDisconnect: pass

@@ -60,6 +60,7 @@ class RobotController:
         self.velocities = {}
         self.fault = None
         self.greeting_until = self.last_greeting = -100.
+        self.external_blocker = lambda: False
         self.hand_source = None
         self.vision_source = None
         self.head_mode = "MANUAL"
@@ -89,6 +90,8 @@ class RobotController:
 
     def arm(self, token):
         self.check_owner(token)
+        if self.external_blocker():
+            raise ValueError("Prueba física activa/bloqueada: deshabilita y cierra Servo Test Center")
         if self.emergency or self.fault:
             raise ValueError('Resuelve y reinicia la parada/fallo antes de armar')
         self.armed, self.mode = True, RobotMode.IDLE

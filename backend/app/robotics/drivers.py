@@ -50,7 +50,8 @@ class PCA9685:
             self.bus.write_byte_data(address, 0, 0x20)
             time.sleep(.005)
             self.bus.write_byte_data(address, 0, 0xA0)
-            self.bus.write_byte_data(address, 0xFD, 0)  # cada canal sigue FULL_OFF
+            # ALL_LED_OFF_H es escritura colectiva, no un override global:
+            # no escribir 0 aquí, conservar FULL_OFF en cada canal.
         self.ready = True
 
     def pulse(self, logical, microseconds):

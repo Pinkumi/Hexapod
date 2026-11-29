@@ -1,6 +1,6 @@
 [project]
 name = "hexavision"
-version = "0.9.0rc1"
+version = "0.9.0rc2"
 description = "CSI, IA y controlador de hexápodo en puesta en marcha segura"
 requires-python = ">=3.11"
 dependencies = ["fastapi>=0.115,<1", "uvicorn[standard]>=0.30,<1", "pydantic>=2.8,<3"]
