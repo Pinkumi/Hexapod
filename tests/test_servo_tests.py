@@ -329,9 +329,10 @@ def test_authorized_api_first_reference_fake_bus_only(rig,tmp_path,monkeypatch):
     assert client.post('/api/servo-tests/stop').json()['output_may_hold']
     assert not client.post('/api/servo-tests/disable',headers=headers,json={'secured':True}).json()['output_may_hold']
 
-def test_channel_12_diagnostic_is_opt_in_and_scoped(rig):
+@pytest.mark.parametrize('limits', [(89, 91), (45, 90)])
+def test_channel_12_diagnostic_is_opt_in_and_scoped(rig, limits):
     m,b,*_=rig
-    config=dict(reference_angle=90, reference_us=1500, minimum=89, maximum=91,
+    config=dict(reference_angle=90, reference_us=1500, minimum=limits[0], maximum=limits[1],
                 mapping_checked=True, reference_checked=True)
     for name in ('leg2_coxa', 'leg2_femur'):
         m.update_mapping(name,config)

@@ -145,9 +145,10 @@ class ServoTestManager:
             if checklist.channel_12_diagnostic:
                 if (name, servo.address, servo.channel) != ('leg2_coxa', 0x41, 12):
                     raise ValueError('Diagnóstico individual reservado al canal 12 de 0x41')
-                if (servo.reference_angle, servo.reference_us, servo.minimum, servo.maximum,
-                    servo.offset, servo.us_per_degree) != (90, 1500, 89, 91, 0, 10):
-                    raise ValueError('El diagnóstico del canal 12 requiere 90°/1500 µs y límites de 89–91°')
+                profile = (servo.reference_angle, servo.reference_us, servo.offset, servo.us_per_degree)
+                limits = (servo.minimum, servo.maximum)
+                if profile != (90, 1500, 0, 10) or limits not in ((89, 91), (45, 90)) or servo.inverted:
+                    raise ValueError('El diagnóstico del canal 12 requiere 90°/1500 µs y límites de 89–91° o 45–90°')
             early_head = servo.leg is None and checklist.head_out_of_order_authorized
             if any(s.physical_status != 'VERIFICADO' for s in earlier) and not (early_head or checklist.channel_12_diagnostic):
                 raise ValueError('Termina las patas anteriores; cabeza anticipada requiere autorización específica')
