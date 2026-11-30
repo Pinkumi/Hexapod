@@ -29,6 +29,7 @@ class SafetyChecklist(BaseModel):
     load_power_checked: bool
     head_cable_slack: bool = False
     head_out_of_order_authorized: bool = False
+    channel_12_diagnostic: bool = False
 
     def require_safe(self, head=False):
         names = ('servo_voltage_compatible','usb_ctrl_supply_checked','polarity_checked',
@@ -141,7 +142,14 @@ class ServoTestManager:
             if not servo.reference_checked:
                 raise ValueError('Confirmar referencia mecánica segura; no se presume posición actual')
             earlier = [s for s in self.mapping.servos.values() if s.leg and (servo.leg is None or s.leg < servo.leg)]
-            if any(s.physical_status != 'VERIFICADO' for s in earlier) and not (servo.leg is None and checklist.head_out_of_order_authorized):
+            if checklist.channel_12_diagnostic:
+                if (name, servo.address, servo.channel) != ('leg2_coxa', 0x41, 12):
+                    raise ValueError('Diagnóstico individual reservado al canal 12 de 0x41')
+                if (servo.reference_angle, servo.reference_us, servo.minimum, servo.maximum,
+                    servo.offset, servo.us_per_degree) != (90, 1500, 89, 91, 0, 10):
+                    raise ValueError('El diagnóstico del canal 12 requiere 90°/1500 µs y límites de 89–91°')
+            early_head = servo.leg is None and checklist.head_out_of_order_authorized
+            if any(s.physical_status != 'VERIFICADO' for s in earlier) and not (early_head or checklist.channel_12_diagnostic):
                 raise ValueError('Termina las patas anteriores; cabeza anticipada requiere autorización específica')
             self.selected = self.owner = self.authorization_id = None
             try:

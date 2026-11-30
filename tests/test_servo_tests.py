@@ -328,3 +328,17 @@ def test_authorized_api_first_reference_fake_bus_only(rig,tmp_path,monkeypatch):
     assert b.writes and m.driver.active==(0x41,15)
     assert client.post('/api/servo-tests/stop').json()['output_may_hold']
     assert not client.post('/api/servo-tests/disable',headers=headers,json={'secured':True}).json()['output_may_hold']
+
+def test_channel_12_diagnostic_is_opt_in_and_scoped(rig):
+    m,b,*_=rig
+    config=dict(reference_angle=90, reference_us=1500, minimum=89, maximum=91,
+                mapping_checked=True, reference_checked=True)
+    for name in ('leg2_coxa', 'leg2_femur'):
+        m.update_mapping(name,config)
+    with pytest.raises(ValueError,match='anteriores'):
+        m.prepare('leg2_coxa',checklist(),'operator')
+    authorized=checklist(channel_12_diagnostic=True)
+    with pytest.raises(ValueError,match='reservado'):
+        m.prepare('leg2_femur',authorized,'operator')
+    assert m.prepare('leg2_coxa',authorized,'operator')['authorization_id']
+    assert not b.writes
