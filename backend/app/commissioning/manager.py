@@ -147,8 +147,8 @@ class ServoTestManager:
                     raise ValueError('Diagnóstico individual reservado al canal 12 de 0x41')
                 profile = (servo.reference_angle, servo.reference_us, servo.offset, servo.us_per_degree)
                 limits = (servo.minimum, servo.maximum)
-                if profile != (90, 1500, 0, 10) or limits not in ((89, 91), (45, 90)) or servo.inverted:
-                    raise ValueError('El diagnóstico del canal 12 requiere 90°/1500 µs y límites de 89–91° o 45–90°')
+                if profile != (90, 1500, 0, 10) or limits not in ((89, 91), (45, 90), (45, 120)) or servo.inverted:
+                    raise ValueError('El diagnóstico del canal 12 requiere 90°/1500 µs y límites de 89–91°, 45–90° o 45–120°')
             early_head = servo.leg is None and checklist.head_out_of_order_authorized
             if any(s.physical_status != 'VERIFICADO' for s in earlier) and not (early_head or checklist.channel_12_diagnostic):
                 raise ValueError('Termina las patas anteriores; cabeza anticipada requiere autorización específica')
