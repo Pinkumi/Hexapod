@@ -15,7 +15,7 @@ function showPage(focusHeading = true) {
     else link.removeAttribute('aria-current');
   }
   document.body.dataset.page = page;
-  document.title = pages[page] + ' · HexaVision';
+  document.title = pages[page] + ' · Nosk';
   if (focusHeading) {
     $('#' + page + ' h1').focus({preventScroll: true});
     window.scrollTo(0, 0);

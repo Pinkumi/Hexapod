@@ -52,7 +52,7 @@ async def lifespan(app: FastAPI):
     await run_in_threadpool(vision.stop)
     await run_in_threadpool(camera.stop)
 
-app = FastAPI(title="HexaVision", version="0.9.0rc2", lifespan=lifespan)
+app = FastAPI(title="Nosk", version="0.9.0rc2", lifespan=lifespan)
 app.include_router(robot_router)
 app.include_router(servo_router)
 app.mount('/static', StaticFiles(directory=ROOT / 'frontend'), name='static')
