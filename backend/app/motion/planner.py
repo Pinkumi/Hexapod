@@ -265,16 +265,27 @@ class Planner:
         plan.end_feet = current
         return plan
 
-    def steps(self, feet, body_dz, direction_deg, length=None, cycles=1, speed=None):
-        plan = Plan(f'paso {direction_deg:+.0f}°', body_dz=body_dz, direction_deg=direction_deg)
-        current = feet
+    def _repeat(self, plan, feet, body_dz, cycles, **kwargs):
+        """Ciclos repetidos: desde la postura neutral todos los ciclos son idénticos."""
+        current, repeated = feet, None
         for n in range(cycles):
-            part = self.cycle(current, body_dz, direction_deg, length, 0.0, speed, label=f'paso {n + 1}')
+            at_neutral = all(math.dist(a, b) < 1e-6 for a, b in zip(current, self.neutral(body_dz)))
+            if at_neutral and repeated is not None:
+                part = repeated
+            else:
+                part = self.cycle(current, body_dz, **kwargs)
+                if at_neutral:
+                    repeated = part
             plan.segments += part.segments
-            plan.note = part.note
+            plan.note = part.note or plan.note
             current = part.end_feet
         plan.end_feet = current
         return plan
+
+    def steps(self, feet, body_dz, direction_deg, length=None, cycles=1, speed=None):
+        plan = Plan(f'paso {direction_deg:+.0f}°', body_dz=body_dz, direction_deg=direction_deg)
+        return self._repeat(plan, feet, body_dz, cycles, direction_deg=direction_deg, length=length,
+                            turn_deg=0.0, speed=speed, label='paso')
 
     def turn(self, feet, body_dz, degrees, speed=None):
         if not math.isfinite(degrees) or not 0 < abs(degrees) <= 180:
@@ -282,12 +293,10 @@ class Planner:
         cycles = max(1, math.ceil(abs(degrees) / self.m.turn_per_cycle_deg - 1e-9))
         plan = Plan(f'girar {degrees:+.0f}°', body_dz=body_dz,
                     note='Giro aproximado: sin medición absoluta de rumbo')
-        current = feet
-        for n in range(cycles):
-            part = self.cycle(current, body_dz, 0, 0, degrees / cycles, speed, label=f'giro {n + 1}/{cycles}')
-            plan.segments += part.segments
-            current = part.end_feet
-        plan.end_feet = current
+        note = plan.note
+        self._repeat(plan, feet, body_dz, cycles, direction_deg=0, length=0, turn_deg=degrees / cycles,
+                     speed=speed, label='giro')
+        plan.note = note if not plan.note or plan.note == note else note + '. ' + plan.note
         return plan
 
     # --- posturas y acciones ---------------------------------------------------
@@ -501,6 +510,13 @@ class Planner:
             plan.segments.append(self.segment(seg.end, seg.start, 'agacharse', speed, check_com=False))
         plan.end_feet = floor
         plan.note = f'Hasta el piso por la trayectoria {name}, apoyo a {r} mm'
+        return plan
+
+    def direct(self, feet, target, label, end_posture='DE_PIE', speed=None):
+        """Trayectoria recta con las seis patas apoyadas (terminar de levantarse/agacharse)."""
+        plan = Plan(label, end_posture=end_posture)
+        plan.segments = [self.segment(feet, target, label, speed or self.speed_dps(.4), check_com=False)]
+        plan.end_feet = [tuple(p) for p in target]
         return plan
 
     def joint_names(self, leg):

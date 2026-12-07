@@ -13,13 +13,15 @@ async function action(task) {
   try { dismissError(); return await task(); } catch (e) { showError(e.message); }
 }
 async function post(url, body={}) { await action(async()=>{await request(url, body); await refresh();}); }
-function mode(mode) { post('/api/robot/mode', {mode}); }
-function cmd(direction) { if(direction==='stop')post('/api/robot/halt'); else post('/api/robot/command', {direction,speed:$('#speed')?+$('#speed').value/100:.1}); }
 async function refresh() { render(await request('/api/robot/state')); }
+const stateNames = {DESARMADO: 'Desarmado', INACTIVO: 'Inactivo', MANUAL: 'Manual', SIGUIENDO: 'Siguiendo',
+  PAUSADO_PALMA: 'Pausado (palma)', EVITANDO: 'Evitando', ACCION: 'Acción', BLOQUEADO: 'Bloqueado'};
 function render(s) {
-  const tests = s.servo_tests;
-  setText($('#state'), s.mode + ' · ' + (s.armed ? 'Armado' : 'Desarmado'));
-  setText($('#systemArmed'), s.emergency_stop ? 'En emergencia' : s.armed ? 'Armado' : 'Desarmado');
+  const tests = s.servo_tests, m = s.motion;
+  if (m) {
+    setText($('#systemArmed'), m.emergency ? 'Emergencia' : stateNames[m.state] || m.state);
+    setText($('#systemMode'), m.mode === 'FISICO' ? 'Físico' : 'Simulación');
+  }
   if (tests) {
     setText($('#systemPwm'), tests.output_may_hold ? 'Activa o incierta' : 'Deshabilitada');
     setText($('#systemCount'), tests.verified + ' / ' + tests.servos.length);
@@ -36,7 +38,7 @@ function render(s) {
   if (s.camera) renderCamera(s.camera);
   if (s.vision) updateVision(s.vision);
   if (s.hands) updateHands(s.hands);
-  window.renderRobot(s);
+  if (m) window.renderMotion(m, s);
 }
 
 function renderCamera(s) {

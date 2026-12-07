@@ -5,9 +5,10 @@ function setText(element, text) {
 }
 
 function showPage(focusHeading = true) {
-  const pages = {panel: 'Panel general', servos: 'Banco de servos', simulador: 'Simulador'};
-  const hash = location.hash.slice(1);
-  const page = hash === 'servoTestCenter' ? 'servos' : Object.hasOwn(pages, hash) ? hash : 'panel';
+  const pages = {panel: 'Panel general', movimiento: 'Movimiento', servos: 'Banco de servos'};
+  const aliases = {servoTestCenter: 'servos', simulador: 'movimiento'};
+  const hash = aliases[location.hash.slice(1)] || location.hash.slice(1);
+  const page = Object.hasOwn(pages, hash) ? hash : 'panel';
   for (const section of document.querySelectorAll('main > .view')) section.hidden = section.id !== page;
   for (const link of document.querySelectorAll('nav [data-page]')) {
     if (link.dataset.page === page) link.setAttribute('aria-current', 'page');

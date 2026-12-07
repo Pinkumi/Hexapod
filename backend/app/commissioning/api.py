@@ -3,7 +3,7 @@ from secrets import compare_digest
 from fastapi import APIRouter, Header, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 from .manager import ServoTestManager, SafetyChecklist
-from ..robotics import api as simulation
+from ..motion import api as simulation
 
 ROOT = Path(__file__).resolve().parents[3]
 manager = ServoTestManager(ROOT/'config')

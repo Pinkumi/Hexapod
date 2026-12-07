@@ -1,5 +1,11 @@
 """Barrera común: ninguna prueba automatizada puede abrir el bus físico."""
+import os
+import tempfile
+
 import pytest
+
+# Antes de importar la app: la configuración de movimiento de las pruebas nunca toca config/.
+os.environ['HEXAVISION_MOTION_CONFIG_DIR'] = tempfile.mkdtemp(prefix='hexavision-motion-test-')
 
 
 @pytest.fixture(autouse=True)

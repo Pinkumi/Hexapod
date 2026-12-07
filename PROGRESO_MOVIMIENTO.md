@@ -38,7 +38,8 @@ Cinemática con la geometría real, marcha de una pata por vez, acciones (levant
 |---|---|---|---|
 | 0 | Hecha | 66 py + 1 node (base) | 349e456 |
 | 1 | Hecha | 84 py (18 nuevas) | 85e7bc4 |
-| 2 | Hecha | 103 py (19 nuevas) | ver git log |
+| 2 | Hecha | 103 py (19 nuevas) | 7dfb385 |
+| 3 | Hecha | 101 py + 2 node (se retiraron 22 pruebas del controlador antiguo) | ver git log |
 
 ## Fase 1 — Cinemática y simulador
 
@@ -57,3 +58,15 @@ Cinemática con la geometría real, marcha de una pata por vez, acciones (levant
 - Duraciones simuladas (velocidad por defecto 0,5 → 15°/s): ciclo de 20 mm ≈ 34 s; a 30°/s ≈ 14 s. Giro de 10° ≈ 68 s. Saludo ≈ 18 s. Es lento por los 30°/s y los 25 mm de altura de paso del plan.
 - Con el cuerpo 15 mm más bajo, la pata levantada 25 mm deja el fémur en 136,5° (>135°): el planificador elige otra trayectoria válida con menos altura (15 mm) y lo informa; nunca recorta un ángulo.
 - **Levantarse desde el piso**: depende de la altura de la cadera con el cuerpo apoyado, que no conozco (configurable, `floor_hip_height_mm`, supuesto 40 mm). Con 40 mm y montaje recomendado cabe con apoyo a 208 mm y trayectoria recta, pero el margen a los límites es de solo 1,0°. Con 25–30 mm **no cabe** (tibia > 100°). Con 50/60/80 mm cabe con 4,2/6,7/12,6° de margen. Con el montaje actual (PHI 154) no cabe ni de pie ni caminando. Hay que medir esa altura en el robot.
+
+## Fase 3 — Estados, seguridad y panel web (simulación)
+
+- `motion/controller.py`: **única máquina de estados** (DESARMADO, INACTIVO, MANUAL, SIGUIENDO, PAUSADO_PALMA, EVITANDO, ACCION, BLOQUEADO), ciclo de control a 50 Hz en hilo propio y watchdog independiente (>500 ms sin ciclo → emergencia y corte). Prioridad aplicada en cada ciclo: emergencia > batería > inclinación > obstáculo > STOP > manual > gestos > seguimiento. Arranca siempre DESARMADO y en SIMULACIÓN, con el robot en el piso.
+- Lease exclusivo de 2 s (un cliente a la vez). Mantener una dirección exige latidos: sin señal en 500 ms → STOP. STOP y EMERGENCIA no requieren lease y funcionan con la visión y los gestos apagados.
+- `motion/safety.py`: CTRL y LOAD por separado (aviso < 7,0 V; < 6,8 V durante 3 s → STOP, agacharse despacio y BLOQUEADO hasta rearmar con > 7,2 V; CTRL baja → agacharse y luego aviso de apagar la Raspberry). Mediana de 1 s para filtrar caídas breves; lectura ausente, vieja o imposible impide iniciar. Registro del mínimo de LOAD por movimiento. Inclinación > 20° con IMU disponible → STOP y bloqueo. Ultrasónico: mediana de ≥ 3 lecturas frescas con la cabeza quieta; inválida o vieja ≠ libre.
+- Planificación fuera del lock del ciclo (un ciclo tarda ~0,3 s en planificarse); la marcha continua reutiliza el ciclo desde la postura neutral.
+- Retirados del runtime el controlador, la API, la cinemática, el radar y la estabilidad antiguos de `robotics/` (recuperables desde 349e456). Se conservan los drivers de sensores, `LEG_CHANNELS` y `Trajectory`. Se eliminó la clase `PCA9685` sobre `MemoryBus`: el único escritor PCA9685 es `commissioning/pca.py`.
+- API `/api/motion/*` (con alias `/api/robot/arm|disarm|halt|stop|reset-stop`). Telemetría: `/ws/telemetry` ahora publica `motion`.
+- Web: página **Movimiento** (sustituye a «Simulador»): sesión, modo, D-pad de 8 direcciones (toque = un paso, mantener = continuo), giro con grados, subir/bajar, acciones, telemetría (CTRL/LOAD, mínimo de LOAD, distancia, inclinación, FPS, antigüedad, gesto), vista de patas con avisos de límite y sensores simulados. Barra fija de STOP/EMERGENCIA en todas las páginas. Panel general reorganizado (cámara a la izquierda ocupando la altura; banner recortado a la derecha arriba) y estilo cómic más llamativo.
+- Pruebas: desconexión (500 ms), lease caducado, dos clientes, batería baja (aviso, caída breve filtrada, crítica sostenida, agacharse, rearme), CTRL baja, mínimo de LOAD, lecturas inválidas, ultrasónico inválido/obstáculo, inclinación, IMU ausente, emergencia, STOP a mitad de paso, API y WebSocket. Node: toque/mantener/soltar/STOP sin lease.
+- Nota: el servidor en marcha (PID 1368) sigue con el backend anterior; el navegador ya recibe el frontend nuevo desde disco, así que la página Movimiento no funcionará hasta reiniciar el servicio (ver informe final). No lo reinicié.

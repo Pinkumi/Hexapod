@@ -225,9 +225,10 @@ def test_api_rejects_unkeyed_first_pulse_and_cross_origin(rig,tmp_path,monkeypat
     (tmp_path/'config').mkdir();(tmp_path/'config/local.servo-test-key').write_text('k'*40)
     # No lifespan here: direct synchronous requests; fake bus only.
     client=TestClient(app)
-    from app.robotics import api as sim
-    from app.robotics.controller import RobotController
-    robot=RobotController(tmp_path/'sim.json')
+    from app.motion import api as sim
+    from app.motion.config import ConfigStore
+    from app.motion.controller import MotionController
+    robot=MotionController(ConfigStore(tmp_path/'motion.json'))
     monkeypatch.setattr(sim,'robot',robot)
     token=robot.claim()
     h={'X-Control-Token':token,'X-Servo-Key':'k'*40}
@@ -283,13 +284,6 @@ def test_prepare_expiry_and_blocked_simulation(rig):
     with pytest.raises(ValueError):m.prepare('leg1_coxa',checklist(),'operator')
 
 
-def test_legacy_prepare_keeps_each_channel_full_off():
-    from app.robotics.drivers import PCA9685
-    b=Bus();p=PCA9685(b);p.prepare()
-    assert not any(reg==0xFD and value==0 for _,reg,value in b.writes)
-    assert all(b.registers[a,9+4*c]==16 for a in (0x40,0x41) for c in range(16))
-
-
 def test_two_simultaneous_step_requests_do_not_queue(rig):
     m,b,c,p,s=rig;activate(m);barrier=threading.Barrier(3);results=[]
     def command():
@@ -307,12 +301,13 @@ def test_authorized_api_first_reference_fake_bus_only(rig,tmp_path,monkeypatch):
     from fastapi.testclient import TestClient
     from app.main import app
     from app.commissioning import api
-    from app.robotics import api as sim
-    from app.robotics.controller import RobotController
+    from app.motion import api as sim
+    from app.motion.config import ConfigStore
+    from app.motion.controller import MotionController
     m,b,c,p,s=rig
     monkeypatch.setattr(api,'manager',m);monkeypatch.setattr(api,'ROOT',tmp_path)
     (tmp_path/'config').mkdir();(tmp_path/'config/local.servo-test-key').write_text('k'*40)
-    robot=RobotController(tmp_path/'sim.json');monkeypatch.setattr(sim,'robot',robot)
+    robot=MotionController(ConfigStore(tmp_path/'motion.json'));monkeypatch.setattr(sim,'robot',robot)
     token=robot.claim();m.owner_alive=lambda t:t==token
     headers={'X-Control-Token':token,'X-Servo-Key':'k'*40}
     client=TestClient(app)

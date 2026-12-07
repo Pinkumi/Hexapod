@@ -63,7 +63,7 @@ def test_api_and_telemetry_without_camera_side_effects():
         assert client.post('/api/vision/settings', json={'profile':'ECO','classes':['person']}).status_code == 200
         with client.websocket_connect('/ws/telemetry') as ws:
             state = ws.receive_json()
-            assert state['mode'] == 'DISARMED'
+            assert state['motion']['state'] == 'DESARMADO' and state['motion']['mode'] == 'SIMULACION'
             assert not state['vision']['enabled']
         assert client.post('/api/vision/stop').status_code == 200
         assert client.post('/api/camera/stop').status_code == 200

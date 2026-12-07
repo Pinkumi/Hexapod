@@ -1,4 +1,6 @@
-"""Protocolos propios. Buses inyectados; ningún constructor abre hardware.
+"""Drivers de sensores (sin PWM). Buses inyectados; ningún constructor abre hardware.
+
+El único escritor de PCA9685 es `commissioning/pca.py`.
 
 Los drivers físicos se pueden usar en las pruebas locales de periféricos.
 """
@@ -31,46 +33,6 @@ def channel_address(logical):
     if type(logical) is not int or not 0 <= logical < 32:
         raise ValueError('Canal lógico fuera de 0–31')
     return (0x41, logical) if logical < 16 else (0x40, logical - 16)
-
-
-class PCA9685:
-    def __init__(self, bus):
-        self.bus = bus
-        self.ready = False
-
-    def prepare(self):
-        # Debe invocarse solo con LOAD físicamente apagado. Primero todos FULL_OFF.
-        for address in (0x40, 0x41):
-            self.bus.write_byte_data(address, 0xFD, 0x10)
-            for channel in range(16):
-                # Escritura individual: todavía no está habilitado auto-incremento.
-                self.bus.write_byte_data(address, 0x09 + 4 * channel, 0x10)
-            self.bus.write_byte_data(address, 0, 0x30)  # sleep + auto increment
-            self.bus.write_byte_data(address, 0xFE, 121)  # 25 MHz / 4096 / 50 Hz
-            self.bus.write_byte_data(address, 0, 0x20)
-            time.sleep(.005)
-            self.bus.write_byte_data(address, 0, 0xA0)
-            # ALL_LED_OFF_H es escritura colectiva, no un override global:
-            # no escribir 0 aquí, conservar FULL_OFF en cada canal.
-        self.ready = True
-
-    def pulse(self, logical, microseconds):
-        if not self.ready:
-            raise RuntimeError('PWM no preparado explícitamente')
-        if not math.isfinite(microseconds) or not 500 <= microseconds <= 2500:
-            raise ValueError('Pulso inválido')
-        address, channel = channel_address(logical)
-        ticks = round(microseconds * 4096 / 20000)
-        self.bus.write_i2c_block_data(address, 6 + 4 * channel, [0, 0, ticks & 255, ticks >> 8])
-
-    def disable(self, logical):
-        address, channel = channel_address(logical)
-        self.bus.write_byte_data(address, 9 + 4 * channel, 0x10)
-
-    def disable_all(self):
-        for address in (0x40, 0x41):
-            self.bus.write_byte_data(address, 0xFD, 0x10)
-        self.ready = False
 
 
 def diagnose(bus):
