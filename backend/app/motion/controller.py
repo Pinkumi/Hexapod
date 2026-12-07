@@ -42,6 +42,8 @@ SEEN_TOLERANCE_DEG = 0
 
 
 class MotionController:
+    State = State
+
     def __init__(self, store: ConfigStore, clock=time.monotonic, sensors=None, physical_factory=None):
         self.clock = clock
         self.lock = threading.RLock()
@@ -80,7 +82,7 @@ class MotionController:
         self.external_blocker = lambda: False
         self.vision_source = None
         self.hand_source = None
-        self.follow = None          # módulo de seguimiento (fase 5)
+        self.follow = None          # se crea al final del constructor
         self.gestures = None        # módulo de gestos (fase 6)
         self.avoidance = None       # módulo de obstáculos (fase 7)
         self.on_emergency = None    # aviso al Servo Test Center
@@ -95,6 +97,8 @@ class MotionController:
         self._jobs = {}
         self._last_connection_check = 0.0
         self.sensor_factory = None  # (bus, config) -> sensores físicos; lo fija la API
+        from .follow import Follower
+        self.follow = Follower(self)
 
     # --- utilidades -------------------------------------------------------
     @property
@@ -382,12 +386,15 @@ class MotionController:
         return (round(direction_deg, 1), round(length, 1), round(turn, 2), round(self.body_dz, 1),
                 round(self.planner.speed_dps(), 2), self.physical)
 
-    def cached_cycle(self, direction_deg, length, turn=0.0):
-        """Ciclo desde la postura neutral. Si no está calculado, se calcula en segundo plano."""
+    def cached_cycle(self, direction_deg, length, turn=0.0, start=None):
+        """Ciclo desde la postura neutral (o desde `start`). Si falta, se calcula en segundo plano."""
         key = self.cycle_key(direction_deg, length, turn)
+        if start is not None:
+            key = key + (tuple(round(v, 1) for p in start for v in p),)
         plan = self.cycle_cache.get(key)
         if plan is None and key not in self._jobs:
-            feet, dz, planner = self.planner.neutral(self.body_dz), self.body_dz, self.planner
+            feet = [tuple(p) for p in start] if start is not None else self.planner.neutral(self.body_dz)
+            dz, planner = self.body_dz, self.planner
 
             def job():
                 try:
@@ -477,6 +484,39 @@ class MotionController:
             raise ValueError(f'No hay distancia válida hacia el frente: {reason}')
         if cm < self.config.obstacle.stop_cm:
             raise ValueError(f'Obstáculo a {cm:.0f} cm')
+
+    # --- seguimiento -----------------------------------------------------------
+    def follow_start(self, token, vision):
+        self.check_owner(token)
+        self._require_can_move()
+        if self.executor.busy:
+            raise ValueError('Hay un movimiento en curso: espera o pulsa STOP')
+        selected = (vision or {}).get('head_target') or {}
+        chosen = selected.get('id') if selected.get('enabled') and selected.get('class') == 'person' else None
+        self.follow.start(vision, chosen)
+
+    def follow_stop(self, token):
+        self.check_owner(token)
+        if self.follow.active:
+            self.follow.finish('Dejar de seguir (web)')
+
+    def follow_resume(self, token, vision):
+        self.check_owner(token)
+        self._require_can_move()
+        self.follow.resume(vision)
+
+    def follow_calibrate(self, token, vision, distance_m):
+        self.check_owner(token)
+        if self.physical or self.moving:
+            raise ValueError('Calibra la distancia en SIMULACIÓN y quieto (la persona de pie a distancia medida)')
+        focal = self.follow.calibrate_distance(vision, distance_m)
+
+        def mutate(config):
+            config.follow.focal_px = focal
+            config.follow.distance_calibrated = True
+        self.store.apply(mutate)
+        self.log(f'Distancia calibrada: focal efectiva {focal:.0f} px')
+        return focal
 
     # --- acciones ------------------------------------------------------------
     def request_action(self, name, params, token):

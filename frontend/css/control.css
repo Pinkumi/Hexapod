@@ -357,6 +357,7 @@ pre:empty { display: none; }
 .drive-card { grid-column: span 7; grid-row: span 2; }
 .actions-card { grid-column: span 5; }
 .telemetry-card { grid-column: span 5; }
+.follow-card { grid-column: span 5; }
 .legs-card { grid-column: span 7; grid-row: span 2; }
 .params-card { grid-column: span 5; }
 .sim-card { grid-column: span 7; }
@@ -478,7 +479,7 @@ pre:empty { display: none; }
 /* ---------- Adaptación ---------- */
 @media (max-width: 1100px) {
   .cal-physical, .cal-mounts, .cal-battery, .cal-misc { grid-column: span 12; }
-  .session-card, .actions-card, .telemetry-card, .params-card, .events-card { grid-column: span 6; }
+  .session-card, .actions-card, .telemetry-card, .params-card, .events-card, .follow-card { grid-column: span 6; }
   .drive-card, .legs-card, .sim-card { grid-column: span 12; grid-row: auto; }
 }
 @media (max-width: 920px) {

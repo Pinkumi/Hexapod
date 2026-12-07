@@ -10,7 +10,8 @@ from .detector import COCO_LABELS
 from .yolox import YoloXDetector
 from .tracking import SimulatedHeadTracker, TemporalIds
 
-PROFILES = {'ECO': (.7, 416), 'BALANCED': (1.5, 416), 'PERFORMANCE': (3., 416)}
+# SEGUIMIENTO no limita la tasa: medido ~6,4 FPS solo personas y ~5,2 FPS con manos (2 hilos, Pi 4).
+PROFILES = {'ECO': (.7, 416), 'BALANCED': (1.5, 416), 'PERFORMANCE': (3., 416), 'SEGUIMIENTO': (12., 416)}
 DEFAULT_CLASSES = ['person', 'chair', 'dining table', 'bottle', 'backpack', 'cell phone', 'tv']
 
 
@@ -44,7 +45,8 @@ class VisionService:
         self._frame_size = None
         self._frame_id = 0
         self._latencies = deque(maxlen=60)
-        self._marks = deque(maxlen=30)
+        self._marks = deque(maxlen=90)
+        self._stages = deque(maxlen=60)
         self._metrics = {}
         self._processed = self._skipped = 0
         self._loading = False
@@ -105,6 +107,7 @@ class VisionService:
                     raise RuntimeError(f'Protección térmica: {temp:.1f} °C. Vídeo independiente; IA detenida')
                 if temp is not None and temp >= 75:
                     rate = min(rate, PROFILES['ECO'][0])
+                waited = (time.monotonic() - cycle) * 1000
                 detections, elapsed = detector.detect(frame, confidence=confidence, classes=classes)
                 with self._lock:
                     if self._stop.is_set(): break
@@ -117,6 +120,7 @@ class VisionService:
                     self._frame_id = frame_id
                     self._latencies.append(elapsed)
                     self._marks.append(time.monotonic())
+                    self._stages.append((waited, elapsed, (time.monotonic() - captured) * 1000))
                     self._metrics = metrics
                     self._processed += 1
                     self.tracker.update(detections, tuple(self._frame_size))
@@ -174,9 +178,15 @@ class VisionService:
             age = time.monotonic()-self._last_detection if self._last_detection else None
             fresh = self.enabled and self.camera.status().get('available') and age is not None and age < 2
             detections = deepcopy(self._detections) if fresh else []
-            fps = 0.
+            fps = sustained = 0.
+            now = time.monotonic()
+            recent = [m for m in self._marks if now - m <= 3]
             if fresh and len(self._marks) > 1:
-                fps = (len(self._marks)-1)/(self._marks[-1]-self._marks[0])
+                window = list(self._marks)[-30:]
+                fps = (len(window)-1)/(window[-1]-window[0])
+            if fresh and len(recent) > 1:
+                sustained = len(recent) / 3 if now - self._marks[0] >= 3 else (len(recent)-1)/max(1e-6, recent[-1]-recent[0])
+            stages = list(self._stages)
             return {'enabled': self.enabled, 'available': self.enabled and not self.error and not self._loading,
                 'loading': self._loading, 'error': self.error, 'profile': self.profile,
                 'confidence': self.confidence, 'classes': self.classes.copy(), 'detections': detections,
@@ -187,5 +197,9 @@ class VisionService:
                 'age_seconds': round(age,3) if age is not None else None, 'frame_id': self._frame_id,
                 'frame_size': self._frame_size, 'metrics': self._metrics.copy(), 'input_size': self._input_size,
                 'processed_frames': self._processed, 'skipped_frames': self._skipped,
+                'fps_sustained': round(sustained, 2),
+                'stages_ms': {'frame_wait': round(sum(x[0] for x in stages)/len(stages), 1) if stages else None,
+                              'inference': round(sum(x[1] for x in stages)/len(stages), 1) if stages else None,
+                              'capture_to_result': round(sum(x[2] for x in stages)/len(stages), 1) if stages else None},
                 'model': 'YOLOX Nano', 'backend': 'ONNX Runtime CPU', 'head_target': self.tracker.status(),
                 'hardware': 'REAL_CAMERA_SIMULATED_ACTUATORS'}

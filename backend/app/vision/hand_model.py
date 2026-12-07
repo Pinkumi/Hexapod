@@ -9,11 +9,13 @@ import cv2
 import numpy as np
 
 class HandModel:
-    def __init__(self, task_path):
+    def __init__(self, task_path, num_threads=1):
+        # 1 hilo: medido en la Pi 4 con YOLOX a 2 hilos → personas 5,2 FPS y manos 5,0 FPS
+        # (con 2 hilos las personas bajaban a 4,9 FPS por contención).
         from ai_edge_litert.interpreter import Interpreter
         with zipfile.ZipFile(task_path) as task:
-            self.palm=Interpreter(model_content=task.read('hand_detector.tflite'),num_threads=2)
-            self.landmark=Interpreter(model_content=task.read('hand_landmarks_detector.tflite'),num_threads=2)
+            self.palm=Interpreter(model_content=task.read('hand_detector.tflite'),num_threads=num_threads)
+            self.landmark=Interpreter(model_content=task.read('hand_landmarks_detector.tflite'),num_threads=num_threads)
         for model in (self.palm,self.landmark): model.allocate_tensors()
         self.anchors=np.array([((x+.5)/grid,(y+.5)/grid) for grid,count in ((24,2),(12,6))
                               for y in range(grid) for x in range(grid) for _ in range(count)],np.float32)

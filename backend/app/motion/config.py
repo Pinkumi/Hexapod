@@ -162,6 +162,8 @@ class ObstacleParams(Strict):
 class FollowParams(Strict):
     stop_distance_m: float = Field(default=1.0, ge=1.0, le=3)
     person_height_mm: float = Field(default=1700, ge=1000, le=2100)
+    # Ancho supuesto pequeño a propósito: si la persona sale recortada, sobreestima la cercanía.
+    person_width_mm: float = Field(default=400, ge=250, le=700)
     focal_px: float = Field(default=634, ge=200, le=2000)
     distance_calibrated: bool = False
     min_fps: float = Field(default=4, ge=4, le=30)
@@ -169,8 +171,11 @@ class FollowParams(Strict):
     lost_seconds: float = Field(default=1.0, ge=.3, le=5)
     body_turn: bool = False
     body_turn_threshold_deg: float = Field(default=20, ge=5, le=45)
-    head_gain: float = Field(default=25, ge=1, le=60)
     head_dead_zone: float = Field(default=.06, ge=0, le=.3)
+    camera_hfov_deg: float = Field(default=53.5, ge=20, le=180)   # OV5647, verificar
+    camera_vfov_deg: float = Field(default=41.4, ge=15, le=180)
+    ultrasonic_align_deg: float = Field(default=6, ge=1, le=20)
+    doubtful_iou: float = Field(default=.3, ge=.05, le=.9)
 
 
 class GestureParams(Strict):

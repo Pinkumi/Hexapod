@@ -108,7 +108,7 @@
             <div class="module-top"><div><p class="kicker">YOLOX Nano</p><h3>Detección de objetos</h3></div><button id="visionToggle" onclick="toggleVision()">Activar IA</button></div>
             <p id="visionStats" class="muted">Esperando telemetría.</p>
             <details class="fold"><summary>Detección y seguimiento</summary>
-              <div class="fields"><label>Perfil <select id="profile" onchange="visionSettings()"><option>ECO</option><option>BALANCED</option><option>PERFORMANCE</option></select></label>
+              <div class="fields"><label>Perfil <select id="profile" onchange="visionSettings()"><option>ECO</option><option>BALANCED</option><option>PERFORMANCE</option><option>SEGUIMIENTO</option></select></label>
               <label>Confianza <span><input id="confidence" type="range" min="10" max="95" value="35" oninput="document.querySelector('#confidenceText').textContent=this.value+'%'" onchange="visionSettings()"> <span id="confidenceText">35%</span></span></label></div>
               <label><input type="checkbox" id="showDetections" checked onchange="drawDetections(latestVision)"> Mostrar cajas en el vídeo</label>
               <fieldset><legend>Clases de objetos</legend><div class="checks">
@@ -350,6 +350,22 @@
             <label>Desplazar hacia<select id="shiftDir"><option value="0">Adelante</option><option value="90">Izquierda</option><option value="180">Atrás</option><option value="-90">Derecha</option></select></label>
             <label>Pata a levantar<select id="liftLeg"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></label>
           </div>
+        </article>
+        <article class="card pad follow-card">
+          <div class="section-title"><span class="icon-block red"><svg class="ico" aria-hidden="true" focusable="false"><use href="/static/assets/icons.svg#scan"></use></svg></span><h2>Seguir persona</h2></div>
+          <p id="followState" class="muted">Activa la cámara y la IA. Se fija la persona seleccionada o, si no hay, la más centrada.</p>
+          <div class="row"><button class="primary" onclick="followStart()"><svg class="ico" aria-hidden="true" focusable="false"><use href="/static/assets/icons.svg#scan"></use></svg> Seguir objetivo</button><button onclick="followCall('stop')">Dejar de seguir</button><button onclick="followCall('resume')">Reanudar</button></div>
+          <label class="checkline"><input id="followTurn" type="checkbox" onchange="motionCall('/api/motion/settings',{body_turn:this.checked})"> Girar el cuerpo para centrar la cabeza</label>
+          <dl class="mini-readouts">
+            <div><dt>Persona fijada</dt><dd id="followTarget">—</dd></div>
+            <div><dt>Rumbo</dt><dd id="followBearing">—</dd></div>
+            <div><dt>Distancia (imagen)</dt><dd id="followImage">—</dd></div>
+            <div><dt>Distancia (ultrasónico)</dt><dd id="followUltra">—</dd></div>
+          </dl>
+          <details class="fold"><summary>Calibrar distancia</summary>
+            <p>Una sola persona de pie, completa en la imagen, a una distancia medida con cinta.</p>
+            <div class="row"><label>Distancia (m)<input id="followCalDist" type="number" min="1" max="6" step=".1" value="2"></label><button onclick="followCalibrate()">Calibrar</button></div>
+          </details>
         </article>
         <article class="card pad telemetry-card">
           <div class="section-title"><span class="icon-block violet"><svg class="ico" aria-hidden="true" focusable="false"><use href="/static/assets/icons.svg#pulse"></use></svg></span><h2>Telemetría</h2></div>

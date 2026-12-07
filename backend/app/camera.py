@@ -29,6 +29,8 @@ class CameraService:
         self._fps = 0.0
         self._started = False
         self._lifecycle = threading.RLock()
+        # JPEG solo si alguien mira el vídeo: sin espectadores libera ~9 % de un núcleo para la IA.
+        self._last_viewer = 0.0
 
     def status(self) -> dict:
         frame_size = ([int(self._frame.shape[1]), int(self._frame.shape[0])] if self._frame is not None else None)
@@ -65,19 +67,24 @@ class CameraService:
                 frame = self._camera.capture_array()
                 if self.settings.rotation:
                     frame = np.rot90(frame, k=(self.settings.rotation // 90) % 4).copy()
-                ok, encoded = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, self.settings.quality])
-                if not ok: continue
-                now = time.monotonic(); marks.append(now); marks = marks[-30:]
+                now = time.monotonic()
+                encoded = None
+                if now - self._last_viewer < 2.0:
+                    ok, encoded = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, self.settings.quality])
+                    if not ok: continue
+                marks.append(now); marks = marks[-30:]
                 self._fps = (len(marks)-1)/(marks[-1]-marks[0]) if len(marks)>1 and marks[-1]>marks[0] else 0
                 with self._lock:
                     # El worker de visión consume el mismo frame capturado; nunca abre otra cámara.
                     self._frame_time = now
-                    self._jpeg = encoded.tobytes(); self._frame = frame; self._frames += 1; self._lock.notify_all()
+                    self._jpeg = encoded.tobytes() if encoded is not None else None
+                    self._frame = frame; self._frames += 1; self._lock.notify_all()
         except Exception as exc:
             self._error = f"Captura fallida: {type(exc).__name__}: {exc}"
             with self._lock: self._lock.notify_all()
 
     def latest(self, after_frame: int = 0, timeout: float = 2.0) -> tuple[int, bytes] | None:
+        self._last_viewer = time.monotonic()
         with self._lock:
             if self._frames <= after_frame:
                 self._lock.wait_for(lambda: self._frames > after_frame or not self._started, timeout)

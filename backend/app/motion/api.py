@@ -368,3 +368,43 @@ def activate(req: Activate, request: Request, x_servo_key: str | None = Header(d
     except (ValueError, OSError) as exc:
         raise HTTPException(409, str(exc)) from exc
     return robot.snapshot()
+
+
+# --- Seguimiento (fase 5) --------------------------------------------------------
+class FollowRequest(Strict):
+    action: Literal['start', 'stop', 'resume']
+
+
+class FollowCalibration(Strict):
+    distance_m: float = Field(ge=1, le=6)
+
+
+def current_vision():
+    return robot.vision_source() if robot.vision_source else None
+
+
+@router.post('/api/motion/follow')
+def follow(req: FollowRequest, x_control_token: str | None = Header(default=None)):
+    vision = current_vision()
+    try:
+        with robot.lock:
+            if req.action == 'start':
+                robot.follow_start(x_control_token, vision)
+            elif req.action == 'resume':
+                robot.follow_resume(x_control_token, vision)
+            else:
+                robot.follow_stop(x_control_token)
+            return robot.snapshot()
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+@router.post('/api/motion/follow/calibrate')
+def follow_calibrate(req: FollowCalibration, x_control_token: str | None = Header(default=None)):
+    vision = current_vision()
+    try:
+        with robot.lock:
+            robot.follow_calibrate(x_control_token, vision, req.distance_m)
+            return robot.snapshot()
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc

@@ -40,7 +40,8 @@ Cinemática con la geometría real, marcha de una pata por vez, acciones (levant
 | 1 | Hecha | 84 py (18 nuevas) | 85e7bc4 |
 | 2 | Hecha | 103 py (19 nuevas) | 7dfb385 |
 | 3 | Hecha | 101 py + 2 node (se retiraron 22 pruebas del controlador antiguo) | 0524373 |
-| 4 | Hecha | 108 py + 2 node | ver git log |
+| 4 | Hecha | 108 py + 2 node | f1ef3c0 |
+| 5 | Hecha | 118 py + 2 node | ver git log |
 
 ## Fase 1 — Cinemática y simulador
 
@@ -82,3 +83,26 @@ Cinemática con la geometría real, marcha de una pata por vez, acciones (levant
 - **Watchdog**: interno (ciclo > 500 ms → emergencia y corte sin esperar al lock) y externo opcional `scripts/motion_watchdog.py` con latido en `config/local.motion-heartbeat.json`; unidad `deploy/hexavision-watchdog.service` **no instalada**.
 - Qué ocurre si falla: *visión* → el seguimiento se detiene (fase 5), la marcha manual sigue; *web* → sin latido 500 ms STOP, lease 2 s STOP; *controlador bloqueado* → watchdog interno corta servos; *proceso muerto* → el PCA conserva el último pulso: el robot queda en postura con servos alimentados; el watchdog externo (si se instala) corta PWM y el robot cae; sin él, cortar LOAD.
 - Pruebas con buses falsos: chips silenciosos/PWM desconocido, activación, escritura solo de cambios, signo/trim/límite de pulso, bloqueo hasta calibrar, activación escalonada y levantarse en físico simulado, emergencia y corte, batería con ADC verificado, latido y watchdog externo, API de calibración y modo físico (403 sin clave, 409 con bloqueos). Una barrera común impide abrir `HardwareSession` real en todas las pruebas.
+
+## Fase 5 — Visión: medición, optimización y seguimiento (simulación)
+
+**Medición por etapas** (`scripts/profile_vision.py`, cámara CSI real OV5647 640×480, Pi 4, sin ventilador; artifacts/vision-profile.json):
+
+| Etapa | Resultado |
+|---|---|
+| Captura | 30 FPS (33 ms por fotograma, bloqueante) |
+| Codificación JPEG q75 | ~3 ms mediana, ~8 KB/fotograma (≈1,9 Mbit/s a 30 FPS) |
+| YOLOX Nano 416, 2 / 3 / 4 hilos | 157 / 140 / 138 ms → máx. 6,3 / 7,2 / 7,3 FPS aislado |
+| Manos (palma + puntos), 2 hilos | 70 ms sin mano en escena |
+| Combinado solo personas, 2 hilos | 6,4 FPS, CPU 61 % |
+| Combinado personas + manos, 2+2 hilos | 5,2 / 5,1 FPS, CPU 82 % |
+| Personas + manos con 3–4 hilos | 4,8 y 3,9 FPS (peor: contención) |
+
+**Antes** (perfil ECO por defecto): 0,7 inferencias/s por tope de configuración; por el camino real del servidor con manos, 4,86 FPS de media (mín. 4,56).
+**Después**: perfil SEGUIMIENTO sin tope (2 hilos YOLOX), manos con 1 hilo y JPEG solo cuando alguien mira el vídeo. Camino real (`scripts/follow_sim_camera.py`): **con manos 5,05 FPS de media (mín. 4,67) y manos 5,0 FPS; sin manos 6,21 FPS (mín. 6,0)**; antigüedad de la detección ≈ 220–370 ms. Con el vídeo abierto en el navegador se vuelve a codificar JPEG y baja unas décimas.
+- El objetivo de 5 FPS con manos activas se cumple en promedio pero **con muy poco margen** (mínimos de 4,6–4,7). No relajé el límite: el seguimiento se detiene y no inicia con < 4 FPS sostenidos (ventana de 3 s) o detección > 700 ms.
+- **Temperatura**: con carga sostenida subió de 61 °C a 76 °C en ~2 minutos. El worker existente limita la IA a 0,7 FPS desde 75 °C, lo que detendría el seguimiento. Opciones: disipador/ventilador; modelo int8 (requiere instalar `onnx` solo para convertir; no lo agregué); bajar FPS del vídeo durante el seguimiento; manos a menor tasa fuera de SIGUIENDO/PAUSADO.
+- `motion/follow.py`: fija la persona seleccionada o la más centrada por ID temporal; no cambia de persona; identidad dudosa (superposición) → INACTIVO. Cabeza apunta por rumbo (en simulación se mide desde el frente porque la cámara real no gira). El cuerpo se traslada hacia el pan sin girar; girar el cuerpo es opcional (apagado). Parada a 1 m por imagen (altura; si la persona sale recortada, por ancho con un supuesto pequeño de 400 mm) o ultrasónico alineado. Llegar, perder 1 s, quedarse sin salida o visión lenta → INACTIVO; volver exige el botón. En físico exige distancia calibrada.
+- Hallazgo: con 640×480 y focal ~634 px una persona entera de 1,7 m no cabe en la imagen a menos de ~2,2 m; en la práctica la parada a 1 m dependerá del ultrasónico o de la estimación por ancho.
+- Corrida con cámara real: **no había ninguna persona frente a la cámara**, así que el seguimiento con una persona real queda pendiente (lo prueban las pruebas automáticas con detecciones sintéticas).
+- Web: tarjeta «Seguir persona» (seguir, dejar, reanudar, girar cuerpo, distancias, calibración). El botón cambia la IA a SEGUIMIENTO si hace falta.

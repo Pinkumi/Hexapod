@@ -174,6 +174,7 @@ window.renderMotion = function(m) {
   setText($('#telJitter'), `${m.controller.hz} Hz · jitter ${m.controller.jitter_ms} ms`);
   setText($('#telSource'), m.sensors_source || '—');
   $('#simCard').hidden = m.mode === 'FISICO';
+  renderFollow(m);
   renderLegTable(m);
   drawLegs(m);
   setText($('#movEvents'), m.events.map(e => e.message).reverse().join('\n'));
@@ -224,4 +225,35 @@ function drawLegs(m) {
   c.fillText('FRENTE ▲ CABEZA', cx, 16);
   c.textAlign = 'left'; c.fillStyle = '#f6f3e9'; c.font = '12px system-ui';
   c.fillText(m.mode === 'FISICO' ? 'COMANDADO (FÍSICO)' : 'SIMULACIÓN', 10, H - 10);
+}
+
+/* ---- Seguimiento ---- */
+async function followCall(action) { return motionCall('/api/motion/follow', {action}); }
+async function followStart() {
+  return action(async () => {
+    if (!latestVision?.enabled) throw new Error('Activa primero la cámara y la IA en el Panel general');
+    if (latestVision.profile !== 'SEGUIMIENTO') {
+      await request('/api/vision/settings', {profile: 'SEGUIMIENTO', confidence: latestVision.confidence,
+        classes: [...new Set([...(latestVision.classes || []), 'person'])]});
+      setText($('#followState'), 'Perfil SEGUIMIENTO activado; esperando 3 s de detecciones…');
+      await new Promise(r => setTimeout(r, 3200));
+    }
+    window.renderMotion(await request('/api/motion/follow', {action: 'start'}));
+  });
+}
+function followCalibrate() {
+  return motionCall('/api/motion/follow/calibrate', {distance_m: +$('#followCalDist').value});
+}
+function renderFollow(m) {
+  const f = m.follow;
+  if (!f) return;
+  const fmt = v => v == null ? '—' : v.toFixed(2) + ' m';
+  setText($('#followTarget'), f.target_id == null ? '—' : 'ID ' + f.target_id + (f.paused ? ' (pausa)' : ''));
+  setText($('#followBearing'), f.bearing_deg == null ? '—' : `${Math.abs(f.bearing_deg).toFixed(0)}° ${f.bearing_deg >= 0 ? 'izquierda' : 'derecha'}`);
+  setText($('#followImage'), fmt(f.distance_image_m) + (f.image_estimate === 'altura' ? '' : ' · por ancho'));
+  setText($('#followUltra'), fmt(f.distance_ultrasonic_m));
+  setText($('#followState'), f.active ? (f.paused ? 'En pausa por palma abierta: 👌 o Reanudar para seguir a la misma persona.' : `Siguiendo; se detiene a ${f.stop_distance_m} m.`) :
+    (f.reason ? 'Último: ' + f.reason : f.vision_problem ? 'No disponible: ' + f.vision_problem : 'Listo para seguir.') +
+    (f.distance_calibrated ? '' : ' Distancia sin calibrar (obligatoria en modo físico).'));
+  if (document.activeElement !== $('#followTurn')) $('#followTurn').checked = f.body_turn;
 }
