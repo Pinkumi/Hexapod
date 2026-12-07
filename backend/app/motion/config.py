@@ -135,6 +135,9 @@ class BatteryParams(Strict):
     min_plausible_v: float = Field(default=4.0, ge=1, le=7)
     filter_seconds: float = Field(default=1.0, ge=.2, le=5)
     stale_seconds: float = Field(default=2.0, ge=.5, le=10)
+    # 'adc': batería CTRL leída por el ADS7830. 'usb': Raspberry por USB-C (batería CTRL desconectada);
+    # entonces CTRL se vigila con el bajo voltaje que reporta la propia Pi (vcgencmd get_throttled).
+    ctrl_source: Literal['adc', 'usb'] = 'adc'
     ctrl: AdcChannel | None = None
     load: AdcChannel | None = None
     adc_verified: bool = False
@@ -145,8 +148,8 @@ class BatteryParams(Strict):
             raise ValueError('Umbrales: crítico < aviso y crítico < rearme')
         if self.ctrl and self.load and self.ctrl.channel == self.load.channel:
             raise ValueError('CTRL y LOAD no pueden compartir canal ADC')
-        if self.adc_verified and not (self.ctrl and self.load):
-            raise ValueError('Configura CTRL y LOAD antes de verificarlos')
+        if self.adc_verified and not (self.load and (self.ctrl or self.ctrl_source == 'usb')):
+            raise ValueError('Configura LOAD (y CTRL si la Raspberry usa la batería CTRL) antes de verificarlos')
         return self
 
 
@@ -269,8 +272,9 @@ def physical_blockers(config: MotionConfig) -> list[str]:
     if unsigned:
         reasons.append(f'{len(unsigned)} articulaciones sin signo/trim confirmados')
     b = config.battery
-    if not (b.ctrl and b.load and b.adc_verified):
-        reasons.append('ADC CTRL/LOAD sin verificar con multímetro')
+    if not (b.load and b.adc_verified and (b.ctrl or b.ctrl_source == 'usb')):
+        reasons.append('ADC LOAD sin verificar con multímetro' if b.ctrl_source == 'usb'
+                       else 'ADC CTRL/LOAD sin verificar con multímetro')
     return reasons
 
 

@@ -214,6 +214,7 @@ class MountPatch(Strict):
 
 
 class BatteryPatch(Strict):
+    ctrl_source: Literal['adc', 'usb'] | None = None
     ctrl: AdcChannel | None = None
     load: AdcChannel | None = None
     adc_verified: bool = False
@@ -321,6 +322,8 @@ def patch_mount(leg: int, req: MountPatch, x_control_token: str | None = Header(
 def patch_battery(req: BatteryPatch, x_control_token: str | None = Header(default=None)):
     def mutate(config):
         b = config.battery
+        if req.ctrl_source is not None:
+            b.ctrl_source = req.ctrl_source
         b.ctrl, b.load = req.ctrl or b.ctrl, req.load or b.load
         for key in ('warn_v', 'critical_v', 'rearm_v'):
             value = getattr(req, key)

@@ -6,13 +6,13 @@
   <meta name="theme-color" content="#161925">
   <title>Panel general · HexaVision</title>
   <link rel="icon" href="/static/assets/arana.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/static/css/control.css?v=202612070300">
-  <script defer src="/static/js/shell.js?v=202612070300"></script>
-  <script defer src="/static/js/dashboard.js?v=202612070300"></script>
-  <script defer src="/static/js/motion.js?v=202612070300"></script>
-  <script defer src="/static/js/calibration.js?v=202612070300"></script>
-  <script defer src="/static/js/gamepad.js?v=202612070300"></script>
-  <script defer src="/static/js/servo-tests.js?v=202612070300"></script>
+  <link rel="stylesheet" href="/static/css/control.css?v=202612070330">
+  <script defer src="/static/js/shell.js?v=202612070330"></script>
+  <script defer src="/static/js/dashboard.js?v=202612070330"></script>
+  <script defer src="/static/js/motion.js?v=202612070330"></script>
+  <script defer src="/static/js/calibration.js?v=202612070330"></script>
+  <script defer src="/static/js/gamepad.js?v=202612070330"></script>
+  <script defer src="/static/js/servo-tests.js?v=202612070330"></script>
 </head>
 <body>
   <a class="skip" href="#contenido">Saltar al contenido</a>
@@ -162,6 +162,9 @@
         <article class="card pad cal-battery">
           <div class="section-title"><span class="icon-block violet"><svg class="ico" aria-hidden="true" focusable="false"><use href="/static/assets/icons.svg#pulse"></use></svg></span><h2>Baterías (ADC)</h2></div>
           <p class="muted">ADS7830 en 0x48, entradas 0 y 4. Comprueba con un multímetro qué entrada es CTRL y cuál LOAD y el fondo de escala del divisor.</p>
+          <label class="stacked">Alimentación de la Raspberry<select id="ctrlSource" onchange="toggleCtrlFields()">
+            <option value="adc">Batería CTRL (medida por el ADC)</option>
+            <option value="usb">USB-C (batería CTRL desconectada): vigilar bajo voltaje de la Pi</option></select></label>
           <div class="fields">
             <label>CTRL canal<input id="adcCtrlCh" type="number" min="0" max="7" value="0"></label>
             <label>CTRL fondo (V)<input id="adcCtrlScale" type="number" step=".01" min="1" max="30"></label>

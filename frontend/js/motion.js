@@ -162,7 +162,17 @@ window.renderMotion = function(m) {
   if (document.activeElement !== $('#movSpeed')) { $('#movSpeed').value = Math.round(s.speed_factor * 100); setText($('#movSpeedOut'), $('#movSpeed').value + ' %'); }
   for (const [id, key] of [['#parStep', 'step_mm'], ['#parLift', 'lift_mm'], ['#parTurn', 'turn_per_cycle_deg']])
     if (document.activeElement !== $(id)) $(id).value = s[key];
-  renderGauge('#gaugeCtrl', m.battery.ctrl);
+  if (m.battery.ctrl_source === 'usb') {
+    const g = $('#gaugeCtrl'), st = m.battery.ctrl.status;
+    setText(g.querySelector('span'), 'CTRL · USB-C');
+    setText(g.querySelector('b'), st === 'USB_OK' ? 'OK' : st === 'USB_BAJO_VOLTAJE' ? 'BAJO V' : '—');
+    g.querySelector('meter').value = st === 'USB_OK' ? 8 : 0;
+    g.dataset.status = st === 'USB_OK' ? 'OK' : st === 'USB_BAJO_VOLTAJE' ? 'CRITICA' : 'SIN_DATOS';
+    setText(g.querySelector('small'), st === 'USB_OK' ? 'Raspberry sin bajo voltaje' : st === 'USB_BAJO_VOLTAJE' ? 'Raspberry con bajo voltaje' : 'Sin lectura');
+  } else {
+    setText($('#gaugeCtrl').querySelector('span'), 'CTRL');
+    renderGauge('#gaugeCtrl', m.battery.ctrl);
+  }
   renderGauge('#gaugeLoad', m.battery.load);
   setText($('#telDistance'), m.ultrasonic.cm != null ? Math.round(m.ultrasonic.cm) + ' cm' : 'Desconocida');
   const a = m.avoidance;

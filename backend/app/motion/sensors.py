@@ -32,6 +32,7 @@ class SimSensorState(BaseModel):
     free_distance_cm: float = Field(default=250, ge=2, le=400)
     obstacles: list[SimObstacle] = Field(default_factory=list, max_length=8)
     load_sag_v: float = Field(default=0, ge=0, le=3)   # caída simulada de LOAD mientras se mueve
+    usb_undervoltage: bool = False                     # Raspberry por USB-C con bajo voltaje (simulado)
 
 
 class SimulatedSensors:
@@ -56,7 +57,8 @@ class SimulatedSensors:
         load = None if s.load_v is None else s.load_v - (s.load_sag_v if moving else 0)
         return dict(
             source=self.source,
-            batteries={'ctrl': (s.ctrl_v, s.ctrl_valid), 'load': (load, s.load_valid)},
+            batteries={'ctrl': (s.ctrl_v, s.ctrl_valid), 'load': (load, s.load_valid),
+                       'ctrl_usb': dict(valid=True, undervoltage=s.usb_undervoltage, throttled=int(s.usb_undervoltage))},
             imu=dict(available=s.imu_available, roll=s.roll_deg if s.imu_available else None,
                      pitch=s.pitch_deg if s.imu_available else None, timestamp=now),
             ultrasonic=dict(cm=self.distance(head_direction_deg) if s.ultrasonic_valid else None,
@@ -74,6 +76,8 @@ class PhysicalSensors:
         self.errors = {}
         self._batteries = None
         self._battery_time = -1.0
+        self._usb = None
+        self._usb_time = -10.0
 
     def _battery(self, spec):
         if spec is None or not self.config.battery.adc_verified:
@@ -94,7 +98,9 @@ class PhysicalSensors:
                     batteries[name] = (None, False)
                     self.errors[name] = str(exc)
             self._batteries, self._battery_time = batteries, now
-        batteries = self._batteries
+        if self.config.battery.ctrl_source == 'usb' and now - self._usb_time >= 1.0:
+            self._usb, self._usb_time = read_pi_power(), now
+        batteries = dict(self._batteries, ctrl_usb=self._usb)
         imu = dict(available=False, roll=None, pitch=None, timestamp=now)
         if self.imu is not None:
             try:
@@ -114,6 +120,21 @@ class PhysicalSensors:
                 self.errors['ultrasonic'] = str(exc)
         return dict(source=self.source, batteries=batteries, imu=imu, ultrasonic=ultrasonic,
                     errors=dict(self.errors))
+
+
+def read_pi_power():
+    """Bajo voltaje de la Raspberry (bit 0 de get_throttled = bajo voltaje ahora). Inválido si falla."""
+    import re
+    import subprocess
+    try:
+        out = subprocess.run(['vcgencmd', 'get_throttled'], capture_output=True, text=True, timeout=.5, check=True).stdout
+        match = re.fullmatch(r'throttled=0x([0-9a-fA-F]+)\s*', out)
+        if match is None:
+            return dict(valid=False, error='Respuesta get_throttled desconocida')
+        bits = int(match[1], 16)
+        return dict(valid=True, undervoltage=bool(bits & 0x1), since_boot=bool(bits & 0x10000), throttled=bits)
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        return dict(valid=False, error=str(exc))
 
 
 def finite_or_none(value):

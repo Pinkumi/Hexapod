@@ -770,7 +770,9 @@ class MotionController:
         self.stop(f'Batería {battery.upper()} bajo {self.config.battery.critical_v:.1f} V durante '
                   f'{self.config.battery.critical_seconds:.0f} s')
         self.block(f'Batería {battery.upper()} baja')
-        if battery == 'ctrl':
+        if battery == 'ctrl' and self.config.battery.ctrl_source == 'usb':
+            self.notice = 'CTRL baja: la Raspberry reporta bajo voltaje en USB-C; el robot se agacha y después apágala.'
+        elif battery == 'ctrl':
             self.notice = 'CTRL baja: el robot se agacha; después apaga la Raspberry.'
         else:
             self.notice = f'LOAD baja: el robot se agacha y queda bloqueado hasta superar {self.config.battery.rearm_v:.1f} V.'

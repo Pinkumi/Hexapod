@@ -67,6 +67,8 @@ function renderCalibration() {
   fill('#adcLoadCh', b.load?.channel ?? 4); fill('#adcLoadScale', b.load?.full_scale_v); fill('#adcLoadOff', b.load?.offset_v ?? 0);
   fill('#batWarn', b.warn_v); fill('#batCritical', b.critical_v); fill('#batRearm', b.rearm_v);
   $('#adcVerified').checked = b.adc_verified;
+  if (document.activeElement !== $('#ctrlSource')) $('#ctrlSource').value = b.ctrl_source || 'adc';
+  toggleCtrlFields();
   fill('#calFloor', c.motion.floor_hip_height_mm);
   $('#calEcho').checked = c.obstacle.ultrasonic_levels_verified;
   $('#calImu').checked = c.safety.imu_calibrated;
@@ -96,9 +98,15 @@ function saveMount(leg) {
   return calCall('/api/motion/config/mount/' + leg, {mount, phi_tibia: mount === 'medido' ? +$('#mountPhi' + i).value : null,
     confirmed: $('#mountOk' + i).checked});
 }
+function toggleCtrlFields() {
+  const usb = $('#ctrlSource').value === 'usb';
+  for (const id of ['#adcCtrlCh', '#adcCtrlScale', '#adcCtrlOff']) $(id).disabled = usb;
+}
 function saveBattery() {
   const channel = (ch, scale, off) => ($(scale).value ? {channel: +$(ch).value, full_scale_v: +$(scale).value, offset_v: +$(off).value} : null);
-  return calCall('/api/motion/config/battery', {ctrl: channel('#adcCtrlCh', '#adcCtrlScale', '#adcCtrlOff'),
+  const usb = $('#ctrlSource').value === 'usb';
+  return calCall('/api/motion/config/battery', {ctrl_source: $('#ctrlSource').value,
+    ctrl: usb ? null : channel('#adcCtrlCh', '#adcCtrlScale', '#adcCtrlOff'),
     load: channel('#adcLoadCh', '#adcLoadScale', '#adcLoadOff'), adc_verified: $('#adcVerified').checked,
     warn_v: +$('#batWarn').value, critical_v: +$('#batCritical').value, rearm_v: +$('#batRearm').value});
 }

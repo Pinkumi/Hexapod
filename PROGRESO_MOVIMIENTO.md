@@ -160,3 +160,7 @@ El servidor actual (PID 1368) corre en una terminal con el código anterior; el 
 
 ### Cómo volver a la versión anterior
 `git switch main` vuelve al último commit de main (3e7eb81), **sin** tu trabajo que estaba sin guardar; ese trabajo está en el commit base 349e456 de esta rama. Para el estado exacto previo al plan: `git switch -c antes-del-plan 349e456`. Para olvidar la configuración de movimiento: borrar `config/local.motion.json` (ignorado por Git). Reinicia el servidor después de cambiar de rama.
+
+## Ajuste posterior — Raspberry por USB-C
+
+El usuario alimenta la Raspberry por USB-C con la batería CTRL desconectada. Nueva opción `battery.ctrl_source = 'usb'` (Calibración → Baterías): CTRL se vigila con el bit de bajo voltaje actual de `vcgencmd get_throttled` (1 Hz); bajo voltaje sostenido 3 s se trata como CTRL crítica (agacharse, bloquear, avisar de apagar la Pi). LOAD sigue obligatoria con sus umbrales, y el modo físico solo exige LOAD verificada. La medición de CTRL por ADC sigue disponible (`ctrl_source = 'adc'`). `scripts/check_peripherals.py adc` lee el ADS7830 en solo lectura para identificar LOAD y su fondo de escala.
