@@ -1,7 +1,5 @@
-# Navegación preliminar
+# Obstáculos y seguimiento
 
-Modo AUTONOMOUS explícito, armado simulado, 18 patas calibradas, lease de operador vivo, IMU/batería fiables. Distancia frontal válida y fresca (<500 ms), cuello orientado frontal. Se detiene al perder lectura. Referencias provisionales: STOP 35 cm, reducir velocidad por debajo de 65 cm; se configuran en AutonomousNavigation y deben ajustarse a medidas reales.
+Código: `backend/app/motion/avoidance.py` y `follow.py`. Antes de avanzar en una dirección que la cabeza puede mirar, la apunta, espera 0,4 s y exige una mediana de ≥ 3 lecturas frescas; una lectura inválida o vieja no es «libre». A menos de 35 cm: STOP, mira a la derecha y a la izquierda (límites del pan) y mide. En manual muestra los lados libres y espera la orden; siguiendo da como máximo 2 pasos laterales hacia el lado más libre y vuelve a medir; sin salida → INACTIVO. Atrás y costados: zona no vista, solo pasos cortos.
 
-Ante obstáculo detiene avance y solicita escaneo de cabeza (si ambos ejes están calibrados). Radar guarda sectores recientes, sugiere el sector despejado con más distancia. **No ejecuta el giro autónomo de evasión todavía:** un haz ultrasónico no acredita el espacio barrido por las patas; faltan ensayos de huella y estabilidad. No retrocede automáticamente. Este límite se publica como SCAN_REQUIRED y debe permanecer hasta puesta en marcha.
-
-La inyección de sensores del dashboard es exclusivamente una herramienta de simulación. No genera distancias ficticias basadas en los ángulos de cuello ni las presenta como medidas. Su pan permanece el indicado por el escenario; pruebas de sectores pueden inyectarse por API. La parada de emergencia o puño cancela autonomía, y la aplicación no reanuda por sí sola.
+Seguimiento: persona fijada por ID temporal; cabeza hacia la persona; cuerpo trasladándose hacia el pan sin girar (girar el cuerpo es opcional). Parada a 1 m por imagen (calibrada) o ultrasónico alineado. Visión > 700 ms o < 4 FPS sostenidos → se detiene y no inicia. Ver [movimiento.md](movimiento.md).

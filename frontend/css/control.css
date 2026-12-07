@@ -417,6 +417,7 @@ pre:empty { display: none; }
 .mini-readouts div { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 2px dotted var(--line); font-size: .84rem; }
 .mini-readouts dt { color: var(--muted); }
 .mini-readouts dd { margin: 0; font-weight: 700; text-align: right; }
+.mini-readouts .wide { grid-column: 1 / -1; }
 #legCanvas { display: block; width: 100%; height: auto; border: 3px solid var(--ink); border-radius: 4px; }
 .table-wrap { overflow-x: auto; margin-top: 12px; }
 .leg-table { width: 100%; border-collapse: collapse; font-size: .9rem; }

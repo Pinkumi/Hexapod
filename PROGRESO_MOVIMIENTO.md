@@ -42,7 +42,8 @@ Cinemática con la geometría real, marcha de una pata por vez, acciones (levant
 | 3 | Hecha | 101 py + 2 node (se retiraron 22 pruebas del controlador antiguo) | 0524373 |
 | 4 | Hecha | 108 py + 2 node | f1ef3c0 |
 | 5 | Hecha | 118 py + 2 node | 935b64b |
-| 6 | Hecha | 135 py + 2 node | ver git log |
+| 6 | Hecha | 135 py + 2 node | cabda9f |
+| 7 | Hecha | 141 py + 3 node | ver git log |
 
 ## Fase 1 — Cinemática y simulador
 
@@ -117,3 +118,10 @@ Cinemática con la geometría real, marcha de una pata por vez, acciones (levant
 - Botón de manos existente: apagado = el hilo de manos no corre (sin cálculo); el motor de gestos queda inactivo.
 - Web: etiqueta del gesto sobre la mano en el vídeo, progreso de confirmación y resultado en Movimiento y en la telemetría.
 - Pruebas con puntos sintéticos para cada gesto, baja confianza, dirección sin espejo, filtro temporal y rearme, asociación de manos y acciones en el controlador. Los gestos con manos reales **no** se probaron (no había nadie frente a la cámara).
+
+## Fase 7 — Obstáculos y cierre
+
+- `motion/avoidance.py`: antes de avanzar hacia una dirección visible apunta la cabeza, espera 0,4 s y exige mediana válida y fresca (si no llega en 3 s, STOP). A < 35 cm: STOP (apoyando la pata), mira a la derecha y a la izquierda dentro del pan (−40°/+30°, en diagonal) y mide. Manual: muestra direcciones libres y espera la orden (no se mueve solo). Siguiendo: hasta 2 pasos laterales (zona no vista: 10 mm) hacia el lado más libre y vuelve a medir; sin salida → INACTIVO. Siguiendo, si el ultrasónico alineado marca < 35 cm pero la imagen sitúa a la persona lejos, se trata como obstáculo; entre 35 cm y 1 m se detiene (cualquier medida < 1 m detiene, como pide el plan).
+- Web: indicador de obstáculos en la telemetría (exploración, lados libres, pasos laterales) y flechas «no vista».
+- Regresión completa: 141 pruebas Python, 3 pruebas Node (panel de movimiento, banco de servos, existencia de todos los `#id` usados por los scripts), sintaxis JS, compilación Python y `git diff --check` correctos. No hay navegador gráfico en la Pi: el panel no se revisó visualmente.
+- Documentación: `docs/movimiento.md` (uso, configuración, límites, fallos), `docs/kinematics.md`, `docs/gestures.md`, `docs/autonomy.md`, `docs/api.md` y README actualizados.

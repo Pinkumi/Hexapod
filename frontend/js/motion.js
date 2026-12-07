@@ -165,6 +165,12 @@ window.renderMotion = function(m) {
   renderGauge('#gaugeCtrl', m.battery.ctrl);
   renderGauge('#gaugeLoad', m.battery.load);
   setText($('#telDistance'), m.ultrasonic.cm != null ? Math.round(m.ultrasonic.cm) + ' cm' : 'Desconocida');
+  const a = m.avoidance;
+  const sides = r => Object.entries(r.readings || {}).map(([k, v]) => `${k} ${v == null ? '¿?' : Math.round(v) + ' cm'}`).join(' · ');
+  setText($('#telObstacle'), !a ? '—' : a.phase === 'scan' ? 'Mirando a los lados… ' + sides(a.scanning || {}) :
+    a.phase === 'pending' ? 'Apuntando la cabeza para medir' : a.phase === 'lateral' ? `Paso lateral ${a.lateral_steps}/2` :
+    a.phase === 'remeasure' ? 'Volviendo a medir el frente' :
+    a.result ? `Libre: ${a.result.free.join(', ') || 'ninguno'} (${sides(a.result)}). Costados y atrás: zona no vista` : `Umbral ${a.stop_cm} cm`);
   setText($('#telTilt'), m.imu?.available ? `roll ${(+m.imu.roll).toFixed(1)}° · pitch ${(+m.imu.pitch).toFixed(1)}°` : 'IMU no disponible');
   setText($('#telMinLoad'), volts(m.battery.motion_min_load_v ?? m.battery.last_motion_min_load_v));
   const v = latestVision;

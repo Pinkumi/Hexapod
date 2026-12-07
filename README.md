@@ -1,4 +1,6 @@
-# HexaVision v0.9.0rc2
+# HexaVision v0.9.0rc2 · rama movimiento
+
+> **Movimiento coordinado** (marcha de una pata por vez, acciones, seguimiento, gestos y obstáculos) implementado y probado **solo en simulación**. Modo físico de patas bloqueado hasta confirmar tibias, signos/trims y ADC. Ver [docs/movimiento.md](docs/movimiento.md), [PROGRESO_MOVIMIENTO.md](PROGRESO_MOVIMIENTO.md) y [PRUEBAS_FISICAS.md](PRUEBAS_FISICAS.md).
 
 Panel local FastAPI para el hexápodo. **Cámara CSI e inferencia reales; motores y seguimiento de cuello simulados.** El arranque no activa GPIO, I²C ni PWM. Servo Test Center permite una prueba física individual con autorización explícita; marcha y gestos siguen simulados.
 

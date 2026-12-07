@@ -99,8 +99,10 @@ class MotionController:
         self.sensor_factory = None  # (bus, config) -> sensores físicos; lo fija la API
         from .follow import Follower
         from .gestures import GestureEngine
+        from .avoidance import Avoidance
         self.follow = Follower(self)
         self.gestures = GestureEngine(self)
+        self.avoidance = Avoidance(self)
 
     # --- utilidades -------------------------------------------------------
     @property
@@ -434,8 +436,8 @@ class MotionController:
             self.check_owner(token)
             if direction not in DIRECTIONS:
                 raise ValueError('Dirección desconocida')
-            if hold and self.manual and self.manual['direction'] == direction and self.executor.busy \
-                    and not self.executor.stopping:
+            if hold and self.manual and self.manual['direction'] == direction and not self.executor.stopping \
+                    and (self.executor.busy or self.avoidance.phase == 'pending'):
                 self.manual['deadline'] = self.clock() + self.config.safety.manual_timeout_s
                 return
             self._require_can_move()
@@ -445,7 +447,7 @@ class MotionController:
                 self.follow.cancel()  # cualquier orden manual cancela el seguimiento
             angle = DIRECTIONS[direction]
             info = self.direction_info(angle)
-            self._check_obstacle(angle, info)
+            go = self._check_obstacle(angle, info)
             key = self.cycle_key(angle, info['length'])
             neutral = self.at_neutral()
             plan = self.cycle_cache.get(key) if neutral else None
@@ -464,10 +466,15 @@ class MotionController:
                 self.cycle_cache[key] = plan
             if self.state in (State.SIGUIENDO, State.PAUSADO_PALMA, State.EVITANDO):
                 self.state = State.INACTIVO
-            self._start(plan, State.MANUAL, f'Paso {direction.replace("_", " ")}'
-                        + ('' if info['seen'] else ' (zona no vista: paso corto)'))
-            self.manual = dict(direction=direction, angle=angle, hold=hold, seen=info['seen'],
-                               deadline=self.clock() + self.config.safety.manual_timeout_s)
+            description = f'Paso {direction.replace("_", " ")}' + ('' if info['seen'] else ' (zona no vista: paso corto)')
+            manual = dict(direction=direction, angle=angle, hold=hold, seen=info['seen'],
+                          deadline=self.clock() + self.config.safety.manual_timeout_s)
+            if go == 'wait':
+                self.avoidance.queue(plan, description, manual)
+                return
+            self.avoidance.cancel()
+            self._start(plan, State.MANUAL, description)
+            self.manual = manual
 
     def manual_release(self, token):
         self.check_owner(token)
@@ -477,8 +484,7 @@ class MotionController:
     def _check_obstacle(self, angle, info):
         """Obstáculo a menos del umbral en la dirección de avance: no inicia."""
         if self.avoidance:
-            self.avoidance.check_start(angle, info)
-            return
+            return self.avoidance.check_start(angle, info)
         if not info['seen']:
             return
         cm, reason = self.ultra.reading(self.clock())
@@ -552,7 +558,8 @@ class MotionController:
     def gesture_step(self, direction):
         angle = DIRECTIONS[direction]
         info = self.direction_info(angle)
-        self._check_obstacle(angle, info)
+        if self._check_obstacle(angle, info) == 'wait':
+            raise ValueError('apuntando la cabeza: repite el gesto')
         self._background_start(lambda feet, dz: self.planner.cycle(feet, dz, angle, info['length']), State.MANUAL,
                                f'Gesto: paso {direction}' + ('' if info['seen'] else ' (zona no vista)'))
 

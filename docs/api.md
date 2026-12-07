@@ -9,7 +9,7 @@
 | GET `/stream.mjpg` | Últimos JPEG compartidos, 503 si cámara no disponible |
 | GET `/api/vision/status`, `/api/vision/classes` | Resultados/métricas y clases disponibles |
 | POST `/api/vision/start`, `/api/vision/stop` | IA independiente; error 409 si falta cámara/modelo |
-| POST `/api/vision/settings` | profile ECO/BALANCED/PERFORMANCE, confidence 0.1..0.95, lista de clases COCO |
+| POST `/api/vision/settings` | profile ECO/BALANCED/PERFORMANCE/SEGUIMIENTO, confidence 0.1..0.95, lista de clases COCO |
 | POST `/api/vision/track` | target_class y center {x,y}; selección reciente y movimiento simulado |
 | POST `/api/vision/track/stop` | Cancelar seguimiento |
 | WS `/ws/telemetry` | Estado a 1 Hz; reconexión del frontend y caducidad local de cajas |
@@ -17,7 +17,22 @@
 
 Las detecciones incluyen id temporal, clase, confianza, box {x,y,width,height}, center {x,y}, timestamp UTC. Coordenadas en píxeles fuente. `age_seconds` incluye tiempo desde captura; `frame_size` permite descartar overlays de otra resolución. El arranque de IA devuelve estado `loading`; el error de carga posterior llega por telemetría y status.
 
-## v0.9.0rc1 — commissioning simulado
+## Movimiento (rama `movimiento`)
+
+Reemplaza las rutas del controlador simulado v0.9.0rc1 (abajo, retiradas salvo los alias indicados). Lease: `POST /api/control/claim {token?}` → cabecera `X-Control-Token`.
+
+- GET `/api/motion/state`; WS `/ws/telemetry` publica `motion` cada 200 ms.
+- POST `/api/motion/arm` (alias `/api/robot/arm`), `/disarm` (alias `/api/robot/disarm`), `/reset` (alias `/api/robot/reset-stop`).
+- POST `/api/motion/stop` (alias `/api/robot/halt`) y `/api/motion/emergency` (alias `/api/robot/stop`): sin lease.
+- POST `/api/motion/step {direction, hold}` (8 direcciones; con `hold` repetir cada < 500 ms), `/release`.
+- POST `/api/motion/action {name, params}`: levantarse, agacharse, subir, bajar, bailar, saludar `{leg:3|4}`, girar `{degrees}`, desplazar_peso `{direction_deg}`, levantar_pata `{leg}`, recentrar.
+- POST `/api/motion/settings {speed_factor, step_mm, lift_mm, turn_per_cycle_deg, body_turn}`.
+- POST `/api/motion/sim/sensors` (solo simulación): CTRL/LOAD, validez, IMU, distancia libre y obstáculos por ángulo.
+- POST `/api/motion/follow {action: start|stop|resume}`, `/api/motion/follow/calibrate {distance_m}`.
+- GET `/api/motion/config`; POST `/api/motion/config/joint/{name}`, `/mount/{leg}`, `/battery`, `/misc`.
+- POST `/api/motion/mode {mode, secured}` y `/api/motion/activate {group, supported}`: requieren además `X-Servo-Key`.
+
+## v0.9.0rc1 — commissioning simulado (retirado)
 
 `POST /api/control/claim {token?: string}` devuelve token y lease2 s. Para renovar enviar token; para órdenes usar cabecera `X-Control-Token`. No persistir capacidades entre navegadores. Sin token válido los comandos devuelven409. STOP, desarmado y E-stop quedan accesibles como acciones de seguridad.
 

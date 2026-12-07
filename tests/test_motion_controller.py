@@ -209,11 +209,17 @@ def test_obstacle_refuses_and_stops_forward(rig):
     run(robot, clock, 1)
     with pytest.raises(ValueError, match='Obstáculo'):
         robot.manual_step('adelante', robot.claim(token))
+    assert robot.state == State.EVITANDO
+    run(robot, clock, 8)  # mira a la derecha y a la izquierda, no se mueve solo
+    assert robot.state == State.INACTIVO and not robot.moving
     sensors(robot, free_distance_cm=200)
     run(robot, clock, 1)
     robot.manual_step('adelante', robot.claim(token))
+    renew = lambda: robot.owner and robot.claim(robot.owner)
+    run(robot, clock, 3, each=renew)
+    assert robot.moving
     sensors(robot, free_distance_cm=20)
-    run(robot, clock, 1)
+    run(robot, clock, 1, each=renew)
     assert robot.executor.stopping and 'Obstáculo' in robot.stop_reason
 
 

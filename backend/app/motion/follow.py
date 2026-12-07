@@ -144,6 +144,8 @@ class Follower:
         for other in self.people(vision):
             if other['id'] != self.target_id and iou(other['box'], target['box']) > self.params.doubtful_iou:
                 return self.finish('Identidad dudosa: otra persona se superpone')
+        if r.avoidance.active:
+            return  # la cabeza la maneja la evasión mientras explora
         self._aim_head(target, vision['frame_size'])
         if self._arrived(target, vision['frame_size'], now):
             return
@@ -179,6 +181,15 @@ class Follower:
             r.limits('head_pan')[0] < 90 + (self.bearing or 0) < r.limits('head_pan')[1]
         cm, _ = r.ultra.reading(now)
         self.distance_ultra = cm / 100 if aligned and cm is not None else None
+        obstacle_cm = r.config.obstacle.stop_cm
+        if cm is not None and aligned and cm < obstacle_cm and self.distance_image > 1.5 * p.stop_distance_m:
+            # Muy cerca por ultrasónico pero la persona está lejos en la imagen: es un obstáculo.
+            self.distance_ultra = None
+            if r.executor.busy:
+                r.executor.request_stop(r.planner.land)
+            r.stop_reason = f'Obstáculo a {cm:.0f} cm en el camino'
+            r.avoidance.blocked(self.bearing or 0.0, following=True)
+            return True
         near = [d for d in (self.distance_image, self.distance_ultra) if d is not None and d < p.stop_distance_m]
         if near:
             self.finish(f'Llegó a {min(near):.2f} m de la persona (objetivo {p.stop_distance_m:.1f} m)')
