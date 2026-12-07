@@ -52,6 +52,8 @@ def physical_sensors(bus, config):
 robot = MotionController(store, physical_factory=physical_factory)
 robot.sensor_factory = physical_sensors
 robot.heartbeat = Heartbeat(CONFIG_DIR / 'local.motion-heartbeat.json')
+from ..leds.link import LedLink  # noqa: E402
+robot.led_link = LedLink()
 router = APIRouter(tags=['Movimiento'])
 
 

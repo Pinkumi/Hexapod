@@ -97,6 +97,7 @@ class MotionController:
         self._jobs = {}
         self._last_connection_check = 0.0
         self.sensor_factory = None  # (bus, config) -> sensores físicos; lo fija la API
+        self.led_link = None        # enlace con el servicio de LEDs (opcional)
         from .follow import Follower
         from .gestures import GestureEngine
         from .avoidance import Avoidance
@@ -715,6 +716,8 @@ class MotionController:
         critical = self.battery.update(now, self.sensor_data['batteries'])
         if self.heartbeat:
             self.heartbeat.beat(now, self.physical and not self.output.cut)
+        if self.led_link:
+            self.led_link.update(self, now)
         if self.emergency:
             return
         if self.physical and self.output.enabled and now - self._last_connection_check > .5:
@@ -880,7 +883,8 @@ class MotionController:
                               max_speed_dps=self.config.motion.max_speed_dps, body_turn=self.config.follow.body_turn),
                 physical_blockers=physical_blockers(self.config), output=self.output.status(),
                 directions={name: self.direction_info(angle) for name, angle in DIRECTIONS.items()},
-                config_error=self.store.error, events=list(self.events)[-12:])
+                config_error=self.store.error, events=list(self.events)[-12:],
+                leds=self.led_link.last_message if self.led_link else None)
             if self.follow:
                 data['follow'] = self.follow.status(now)
             if self.gestures:

@@ -232,22 +232,30 @@ class LEDs:
     def set(self, rgb, brightness=.05, effect='solid'):
         if len(rgb) != 3 or any(type(v) is not int or not 0 <= v <= 255 for v in rgb):
             raise ValueError('RGB inválido')
+        self.show([tuple(rgb)] * 7, brightness)
+        self.state = dict(rgb=rgb, brightness=brightness, effect=effect,
+                          hardware='REAL' if self.spi is not None or self.strip is not None else 'SIMULATED')
+        return self.state
+
+    def show(self, pixels, brightness=.05):
+        """Un color por LED (7). Brillo global limitado al 20 %."""
+        if len(pixels) != 7 or any(len(p) != 3 or not all(0 <= v <= 255 for v in p) for p in pixels):
+            raise ValueError('Se requieren 7 colores RGB 0–255')
         if not math.isfinite(brightness) or not 0 <= brightness <= .2:
             raise ValueError('Brillo inicial máximo 20%')
-        r, g, b = [round(v*brightness) for v in rgb]
+        scaled = [tuple(round(v * brightness) for v in p) for p in pixels]
         if self.spi is not None:
             if self.revision != 2:
                 raise ValueError('SPI requiere placa de conexión V2 verificada')
             payload = [0] * 80
-            for value in [g, r, b] * 7:
-                payload.extend(0xF8 if value & (1 << bit) else 0x80 for bit in range(7, -1, -1))
+            for r, g, b in scaled:
+                for value in (g, r, b):
+                    payload.extend(0xF8 if value & (1 << bit) else 0x80 for bit in range(7, -1, -1))
             self.spi.xfer2(payload + [0]*80, 6400000)
         elif self.strip is not None:
             if self.revision != 1:
                 raise ValueError('WS281x requiere placa V1 verificada')
-            for i in range(7):
+            for i, (r, g, b) in enumerate(scaled):
                 self.strip.setPixelColorRGB(i, r, g, b)
             self.strip.show()
-        self.state = dict(rgb=rgb, brightness=brightness, effect=effect,
-                          hardware='REAL' if self.spi is not None or self.strip is not None else 'SIMULATED')
-        return self.state
+        return scaled

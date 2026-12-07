@@ -1,0 +1,17 @@
+[Unit]
+Description=HexaVision LEDs de estado (root solo para rpi_ws281x; patrones fijos)
+After=multi-user.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/home/pinkupi/hexapod
+ExecStart=/home/pinkupi/hexapod/.venv/bin/python scripts/led_service.py --revision 1 --brightness 0.08
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=true
+ProtectHome=read-only
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

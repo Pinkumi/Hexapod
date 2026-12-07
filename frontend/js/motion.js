@@ -189,6 +189,11 @@ window.renderMotion = function(m) {
   setText($('#telGesture'), m.gestures?.last ? m.gestures.last.label : m.gestures?.candidate ? (GESTURE_NAMES[m.gestures.candidate.label] || m.gestures.candidate.label) + '…' : 'ninguno');
   setText($('#telJitter'), `${m.controller.hz} Hz · jitter ${m.controller.jitter_ms} ms`);
   setText($('#telSource'), m.sensors_source || '—');
+  const LED_NAMES = {emergencia: 'rojo parpadeo rápido', bateria_critica: 'rojo parpadeo lento', bloqueado: 'rojo fijo',
+    evitando: 'naranja escáner', siguiendo: 'verde en cascada', pausado: 'verde respirando', manual: 'azul en cascada',
+    accion: 'morado en cascada', saludo: 'arcoíris', inactivo: 'azul respirando', desarmado: 'blanco tenue respirando'};
+  setText($('#telLeds'), m.leds ? (LED_NAMES[m.leds.pattern] || m.leds.pattern) + (m.leds.warn ? ' · LED 7 naranja (batería)' : '') +
+    ' · si el servicio no recibe nada: ámbar' : '—');
   $('#simCard').hidden = m.mode === 'FISICO';
   renderFollow(m);
   renderLegTable(m);
