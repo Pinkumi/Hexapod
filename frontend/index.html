@@ -1,49 +1,315 @@
-<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HexaVision · Control</title><style>
-:root{color-scheme:dark;--bg:#0b1118;--panel:#121c26;--line:#263744;--cyan:#39d9e7;--muted:#8ea3b1}*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 70% -20%,#16313b,var(--bg) 60%);font:15px system-ui;color:#e5f0f4}.wrap{max-width:1280px;margin:auto;padding:24px}.top{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding-bottom:20px}.brand{font-size:23px;letter-spacing:.12em;font-weight:700}.brand b{color:var(--cyan)}.badge{border:1px solid #8d6f35;color:#ffd477;background:#302610;padding:7px 12px;border-radius:20px;font-size:12px}.grid{display:grid;grid-template-columns:1.5fr 1fr;gap:16px;margin-top:18px}.card{background:linear-gradient(145deg,#14202a,#101820);border:1px solid var(--line);border-radius:14px;padding:20px}.wide{grid-column:1/-1}.title{font-size:12px;color:var(--muted);letter-spacing:.12em;text-transform:uppercase;margin:0 0 16px}.screen{position:relative;min-height:250px;display:grid;place-items:center;background:#080d12;border:1px solid #1d303a;border-radius:10px;color:#7f97a5}.screen strong{display:block;color:#d3e8ed;text-align:center;font-size:20px}.row{display:flex;gap:9px;flex-wrap:wrap;margin-top:15px}button,select{background:#1b2b36;border:1px solid #344956;color:#eaf6f7;padding:10px 14px;border-radius:8px;cursor:pointer}button:hover{border-color:var(--cyan)}button.primary{background:#0d3b43;border-color:#1f929c}button.danger{background:#691f26;border-color:#bf434d;font-weight:700}.stat{font-size:24px;font-weight:600}.muted{color:var(--muted);font-size:13px}.legs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.leg{border:1px solid var(--line);padding:14px;border-radius:8px;text-align:center;color:#b9ced5}.lamp{display:inline-block;width:8px;height:8px;border-radius:50%;background:#f0b94f;margin-right:7px}#state{color:var(--cyan)}.live-frame{position:relative;width:100%}.live-frame img[hidden]{display:none}.live-frame img{display:block;width:100%;height:auto}.live-frame canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.vision-stats{margin-top:8px;color:var(--muted);font-size:13px}@media(max-width:760px){.grid{grid-template-columns:1fr}.wide{grid-column:auto}.wrap{padding:14px}}
-input[type=number]{width:80px;background:#0b1118;color:#e5f0f4;border:1px solid #344956;padding:6px}label{display:inline-block;margin:4px}pre{font-size:12px}button:disabled{opacity:.4;cursor:not-allowed}.st-joint{border-top:1px solid #344956;padding:12px 0}.st-joint p{font-size:13px}.st-joint button{font-size:12px;padding:7px}#stError{color:#ff8c8c}#stGroups{grid-template-columns:repeat(auto-fit,minmax(290px,1fr))}</style></head><body><main class="wrap"><header class="top"><div class="brand"><b>HEXA</b>VISION <span class="muted">/ CONTROL</span></div><div class="badge"><span class="lamp"></span>CSI REAL · PRUEBAS DE SERVO SUPERVISADAS</div></header><section class="grid"><article class="card"><h2 class="title">Visión · cámara CSI + YOLOX Nano</h2><p class="muted" id="connection" role="status">Conectando…</p><div class="screen" id="vision"><div class="live-frame"><img id="liveImage" alt="Vídeo CSI" hidden><canvas id="detectionCanvas"></canvas><canvas id="handCanvas"></canvas></div><p id="cammsg">Cámara apagada</p></div><div class="row"><button class="primary" onclick="cameraOn()">Encender cámara</button><button onclick="cameraOff()">Apagar cámara</button><label class="muted">Tamaño <select id="res"><option value="640,480">640×480</option><option value="1296,972">1296×972</option><option value="1920,1080">1920×1080</option></select></label><label class="muted">JPEG <input id="quality" type="range" min="30" max="95" value="75"></label><button onclick="cameraSettings()">Aplicar</button><span class="muted" id="camfps">0 FPS</span></div><div class="row"><button class="primary" id="visionToggle" onclick="toggleVision()">Activar IA</button><select id="profile" onchange="visionSettings()"><option selected>ECO</option><option>BALANCED</option><option>PERFORMANCE</option></select><label class="muted">Confianza <input id="confidence" type="range" min="10" max="95" value="35" oninput="document.querySelector('#confidenceText').textContent=this.value+'%'" onchange="visionSettings()"><span id="confidenceText">35%</span></label><label class="muted"><input id="showDetections" type="checkbox" checked onchange="drawDetections(latestVision)"> Mostrar cajas</label><div class="row"><label><input type="checkbox" class="class-filter" value="person" checked onchange="visionSettings()"> Personas</label><label><input type="checkbox" class="class-filter" value="chair" checked onchange="visionSettings()"> Sillas</label><label><input type="checkbox" class="class-filter" value="dining table" checked onchange="visionSettings()"> Mesas</label><label><input type="checkbox" class="class-filter" value="bottle" checked onchange="visionSettings()"> Botellas</label><label><input type="checkbox" class="class-filter" value="backpack" checked onchange="visionSettings()"> Mochilas</label></div><div class="vision-stats" id="visionStats">IA apagada · sin detecciones</div><label class="muted"><input type="checkbox" class="class-filter" value="cell phone" checked onchange="visionSettings()"> Teléfonos</label><label class="muted"><input type="checkbox" class="class-filter" value="tv" checked onchange="visionSettings()"> Monitores/TV</label><div class="row"><button id="handsToggle" onclick="toggleHands()">Activar manos</button><label><input type="checkbox" id="showHands" checked> Dibujar nodos</label></div><p id="handsStatus" class="muted" role="status">Manos apagadas</p><strong id="waveStatus" role="status" aria-live="polite"></strong><div class="row" id="visionObjects"></div><div class="vision-stats" id="headTrack">Seguimiento apagado · cuello simulado</div><button onclick="stopTracking()">Detener seguimiento</button></div></article><article class="card"><h2 class="title">Sistema</h2><div class="stat" id="state">DISARMED</div><p class="muted">Estado de seguridad · simulación</p><div class="row"><button class="primary" onclick="post('/api/robot/arm')">Armar simulación</button><button onclick="post('/api/robot/disarm')">Desarmar</button><button onclick="post('/api/robot/reset-stop')">Reiniciar E-stop</button></div><div class="row"><button class="danger" onclick="post('/api/robot/stop')">PARADA DE EMERGENCIA</button></div></article><article class="card"><h2 class="title">Control manual</h2><p class="muted">El movimiento requiere modo MANUAL armado. Aquí no se activan motores reales.</p><div class="row"><button onclick="mode('MANUAL')">Modo manual</button><button onclick="mode('IDLE')">Reposo</button><button onclick="mode('AUTONOMOUS')">Autónomo simulado</button></div><div class="row"><button onclick="cmd('forward')">↑ Adelante</button><button onclick="cmd('left')">←</button><button onclick="cmd('stop')">■ Alto</button><button onclick="cmd('right')">→</button><button onclick="cmd('back')">↓ Atrás</button></div></article><article class="card"><h2 class="title">Disponibilidad de hardware</h2><div class="stat">— <small class="muted">cm</small></div><p class="muted">Ultrasonido · sin sensor</p><div class="stat">— <small class="muted">V</small></div><p class="muted">Batería · sin sensor</p><p class="muted">Sensores reales pendientes de puesta en marcha; ver radar y estado detallado abajo</p></article><article class="card wide"><h2 class="title">Hexápodo · estado de articulaciones</h2><div class="legs"><div class="leg">Pata 1<br><small>sin posición medida</small></div><div class="leg">Pata 2<br><small>sin posición medida</small></div><div class="leg">Pata 3<br><small>sin posición medida</small></div><div class="leg">Pata 4<br><small>sin posición medida</small></div><div class="leg">Pata 5<br><small>sin posición medida</small></div><div class="leg">Pata 6<br><small>sin posición medida</small></div></div></article>
-<article class="card wide"><h2 class="title">Puesta en marcha v0.9 · salidas físicas bloqueadas</h2>
-<p id="hardwareLock" role="status">Solo simulación de movimiento. Encender el servidor no activa servos.</p>
-<div class="row"><button onclick="takeControl()">Tomar control exclusivo</button><button onclick="post('/api/robot/halt')">STOP · parada normal</button><button onclick="mode('GESTURE_CONTROL')">Gestos simulados</button><button onclick="mode('CALIBRATION')">Servo Calibration</button></div>
-<p id="controlState" class="muted"></p><p id="gestureState" role="status"></p>
-</article>
-<article class="card"><h2 class="title">Servo Calibration · simulación</h2>
-<p class="muted">Los canales y ejes son referencias pendientes de identificación física. Guardar aquí no certifica calibración real.</p>
-<label>Servo <select id="servoSelect" onchange="loadServoForm()"></select></label><p id="servoInfo"></p>
-<div class="row"><label>Neutral ° <input id="calNeutral" type="number" value="90" min="0" max="180"></label><label>Mínimo ° <input id="calMin" type="number" value="60" min="0" max="180"></label><label>Máximo ° <input id="calMax" type="number" value="120" min="0" max="180"></label><label>Offset ° <input id="calOffset" type="number" value="0" min="-90" max="90"></label></div>
-<div class="row"><label>Velocidad °/s <input id="calVelocity" type="number" value="20" min="1" max="60"></label><label>Aceleración °/s² <input id="calAcceleration" type="number" value="60" min="1" max="180"></label><label>Pulso mín µs <input id="calPulseMin" type="number" value="1000" min="500" max="2500"></label><label>Pulso máx µs <input id="calPulseMax" type="number" value="2000" min="500" max="2500"></label></div>
-<div class="row"><label><input id="calInvert" type="checkbox"> Invertido</label><label><input id="calIdentified" type="checkbox"> Identificado (sim)</label><label><input id="calDone" type="checkbox"> Calibrado (sim)</label></div>
-<div class="row"><button onclick="saveServo()">Guardar configuración</button><button onclick="servoStep(-1)">−1°</button><button onclick="servoStep(1)">+1°</button><button onclick="post('/api/calibration/'+$('#servoSelect').value+'/disable')">Deshabilitar seleccionado</button><button onclick="recordNeutral()">Registrar neutral comandado</button></div><p id="calibrationState" class="muted"></p>
-</article>
-<article class="card"><h2 class="title">Marcha y cabeza · simulación</h2><p class="muted">Mantén WASD o el joystick. Las órdenes caducan en 600 ms. Suelta para detener.</p>
-<div class="row"><label>Velocidad <input id="speed" type="range" min="0" max="30" value="10"></label><label>Marcha <select id="gait"><option value="wave">Wave</option><option value="ripple">Ripple</option><option value="tripod">Tripod</option></select></label><label>Altura mm <input id="height" type="number" value="25" min="10" max="60"></label><label>Paso mm <input id="stepLength" type="number" value="10" min="0" max="30"></label><label>Elevación mm <input id="lift" type="number" value="5" min="0" max="15"></label><label>Frecuencia Hz <input id="frequency" type="number" step=".05" value=".15" min=".05" max=".5"></label><button onclick="saveMotion()">Aplicar marcha</button></div>
-<div id="joystick" tabindex="0" role="group" aria-label="Joystick virtual; teclado WASD" style="touch-action:none;border:1px solid #39d9e7;border-radius:50%;width:140px;height:140px;display:grid;place-items:center;margin:20px">↑<br>← · →<br>↓</div>
-<div class="row"><label>Pan ° <input id="pan" type="number" min="0" max="180" value="90"></label><label>Tilt ° <input id="tilt" type="number" min="0" max="180" value="90"></label><button onclick="post('/api/head',{pan:+$('#pan').value,tilt:+$('#tilt').value})">Mover cabeza</button><button onclick="centerHead()">Centrar calibrado</button></div>
-<div class="row"><button onclick="post('/api/head/mode',{mode:'TRACK'})">Seguir objeto seleccionado</button><button onclick="post('/api/head/mode',{mode:'SCAN'})">Escanear cabeza</button><button onclick="post('/api/robot/halt')">Detener cabeza</button><button onclick="post('/api/motion/posture',{height:25})">Postura neutral</button><button onclick="post('/api/motion/posture',{height:15})">Reposo simulado</button></div><canvas id="robotCanvas" width="420" height="280" style="width:100%" aria-label="Postura comandada simulada"></canvas><p class="muted">Postura comandada, sin realimentación de servos.</p></article>
-<article class="card"><h2 class="title">Sensores y radar sectorial</h2><p id="sensorState">Sin mediciones reales</p><canvas id="radarCanvas" width="420" height="240" style="width:100%" aria-label="Radar de sectores; zonas desconocidas sin marcas"></canvas>
-<details><summary>Escenario de prueba simulado (solo desarmado)</summary><p>No representa el entorno real.</p><label>Distancia cm <input id="simDistance" type="number" value="100" min="2" max="299"></label><label><input id="simUnknown" type="checkbox"> Sin eco</label><label>Roll ° <input id="simRoll" type="number" value="0"></label><label><input id="simBattery" type="checkbox"> Fallo batería</label><div class="row"><button onclick="setScenario(true)">Inyectar simulación</button><button onclick="setScenario(false)">Quitar simulación</button></div></details></article>
-<article class="card"><h2 class="title">LEDs · simulación</h2><label>Color <input id="ledColor" type="color" value="#00b478"></label><label>Brillo <input id="ledBrightness" type="range" min="0" max="20" value="5"></label><button onclick="setLEDs()">Encender</button><button onclick="post('/api/leds',{rgb:[0,0,0],brightness:0})">Apagar</button><p id="ledState"></p><h2 class="title">Eventos de control</h2><pre id="robotEvents" style="white-space:pre-wrap"></pre></article>
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#161925">
+  <title>Panel general · HexaVision</title>
+  <link rel="icon" href="/static/assets/arana.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/css/control.css">
+  <script defer src="/static/js/shell.js"></script>
+  <script defer src="/static/js/dashboard.js"></script>
+  <script defer src="/static/js/robotics.js"></script>
+  <script defer src="/static/js/servo-tests.js"></script>
+</head>
+<body>
+  <a class="skip" href="#contenido">Saltar al contenido</a>
+  <header class="masthead">
+    <div class="mast-inner">
+      <a class="brand" href="#panel" aria-label="HexaVision, panel general">
+        <img src="/static/assets/arana.svg" width="42" height="42" alt="">
+        <span>HEXA<b>VISION</b></span>
+      </a>
+      <nav aria-label="Navegación principal">
+        <a href="#panel" data-page="panel" aria-current="page"><svg class="ico" aria-hidden="true" focusable="false"><use href="/static/assets/icons.svg#panel"></use></svg> Panel general</a>
+        <a href="#servos" data-page="servos"><svg class="ico" aria-hidden="true" focusable="false"><use href="/static/assets/icons.svg#servo"></use></svg> Servos</a>
+        <a href="#simulador" data-page="simulador"><svg class="ico" aria-hidden="true" focusable="false"><use href="/static/assets/icons.svg#gamepad"></use></svg> Simulador</a>
+      </nav>
+      <span class="connection" data-link="waiting"><svg class="ico" aria-hidden="true" focusable="false"><use href="/static/assets/icons.svg#signal"></use></svg> <span id="connection" role="status">Conectando…</span></span>
+    </div>
+  </header>
+  <main id="contenido" class="wrap" tabindex="-1">
+    <noscript><p>Activa JavaScript para recibir telemetría y utilizar los controles.</p></noscript>
+    <div id="actionError" class="feedback" hidden>
+      <span id="actionMessage" role="alert"></span>
+      <button type="button" aria-label="Cerrar aviso" onclick="dismissError()"><svg class="ico" aria-hidden="true" focusable="false"><use href="/static/assets/icons.svg#cross"></use></svg></button>
+    </div>
+    <aside id="activeTest" class="active-test" hidden>
+      <svg class="ico" aria-hidden="true" focusable="false"><use href="/static/assets/icons.svg#bolt"></use></svg> <strong id="activeTestText"></strong>
+      <a href="#servos">Ver prueba</a>
+      <button type="button" onclick="stAction('/stop')">Detener trayectoria</button>
+    </aside>
+    <section id="panel" class="view" aria-labelledby="panelTitle">
+      <div class="hero">
+        <div class="hero-copy">
+          <div class="hero-label"><span></span> Hexápodo Freenove</div>
+          <h1 id="panelTitle" tabindex="-1">Centro de<br>control</h1>
+          <a href="#servos" class="button yellow">Probar un servo <svg class="ico" aria-hidden="true" focusable="false"><use href="/static/assets/icons.svg#arrow"></use></svg></a>
+        </div>
+      </div>
+      <div class="overview-grid">
+        <article class="card camera-card">
+          <header class="card-head">
+            <div class="head-group"><span class="icon-block red"><svg class="ico" aria-hidden="true" focusable="false"><use href="/static/assets/icons.svg#video"></use></svg></span><h2>Cámara en vivo</h2></div>
+            <span class="status-pill" id="cameraBadge"><i></i><span id="cameraState">Sin datos</span></span>
+          </header>
+          <div class="screen" id="vision">
+            <span class="monitor-label">OV5647 <b>/</b> CSI</span>
+            <div class="viewfinder" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+            <div class="live-frame" id="liveFrame" hidden>
+              <img id="liveImage" alt="Vídeo en directo de la cámara CSI" hidden>
+              <canvas id="detectionCanvas" aria-hidden="true"></canvas>
+              <canvas id="handCanvas" aria-hidden="true"></canvas>
+            </div>
+            <div class="camera-empty" id="cameraEmpty">
+              <div class="lens"><svg class="ico" aria-hidden="true" focusable="false"><use href="/static/assets/icons.svg#video-off"></use></svg></div>
+              <strong id="cammsg">Esperando la cámara</strong>
+            </div>
+            <span class="monitor-stats" id="camfps">— FPS</span>
+          </div>
+          <div class="camera-actions">
+            <button type="button" class="primary" id="cameraStart" onclick="cameraOn()" disabled><svg class="ico" aria-hidden="true" focusable="false"><use href="/static/assets/icons.svg#play"></use></svg> Encender cámara</button>
+            <button type="button" class="secondary" id="cameraStop" onclick="cameraOff()" hidden><svg class="ico" aria-hidden="true" focusable="false"><use href="/static/assets/icons.svg#stop"></use></svg> Apagar cámara</button>
+            <button type="button" class="quiet" id="cameraOptions" aria-expanded="false" aria-controls="cameraSettingsPanel"><svg class="ico" aria-hidden="true" focusable="false"><use href="/static/assets/icons.svg#sliders"></use></svg> Ajustes</button>
+          </div>
+          <div class="settings-area" id="cameraSettingsPanel" hidden>
+            <div class="row">
+              <label>Resolución <select id="res"><option value="640,480">640 × 480</option><option value="1296,972">1296 × 972</option><option value="1920,1080">1920 × 1080</option></select></label>
+              <label>Calidad JPEG <input id="quality" type="range" min="30" max="95" value="75" oninput="document.querySelector('#jpegValue').value=this.value"> <output id="jpegValue" for="quality">75</output></label>
+              <button type="button" onclick="cameraSettings()">Aplicar ajustes</button>
+            </div>
+          </div>
+        </article>
+        <article class="card system-card">
+          <header class="card-head"><div class="head-group"><span class="icon-block blue"><svg class="ico" aria-hidden="true" focusable="false"><use href="/static/assets/icons.svg#pulse"></use></svg></span><h2>Estado del robot</h2></div></header>
+          <dl class="readouts">
+            <div><dt><span class="tile-icon blue"><svg class="ico" aria-hidden="true" focusable="false"><use href="/static/assets/icons.svg#shield"></use></svg></span>Control simulado</dt><dd id="systemArmed">Sin datos</dd></div>
+            <div><dt><span class="tile-icon red"><svg class="ico" aria-hidden="true" focusable="false"><use href="/static/assets/icons.svg#bolt"></use></svg></span>Salida física PWM</dt><dd id="systemPwm">Sin datos</dd></div>
+            <div><dt><span class="tile-icon violet"><svg class="ico" aria-hidden="true" focusable="false"><use href="/static/assets/icons.svg#scan"></use></svg></span>Visión artificial</dt><dd id="systemVision">Sin datos</dd></div>
+          </dl>
+          <div class="verification">
+            <div><span>Servos verificados</span><b id="systemCount">— / —</b></div>
+            <progress id="systemProgress" max="20" value="0" aria-label="Servos verificados"></progress>
+          </div>
+          <a class="panel-link" href="#servos">Abrir banco de servos <svg class="ico" aria-hidden="true" focusable="false"><use href="/static/assets/icons.svg#arrow"></use></svg></a>
+        </article>
+      </div>
+      <article class="card vision-card">
+        <header class="card-head"><div class="head-group"><span class="icon-block yellow"><svg class="ico" aria-hidden="true" focusable="false"><use href="/static/assets/icons.svg#scan"></use></svg></span><h2>Visión artificial</h2></div></header>
+        <div class="vision-modules">
+          <section class="module">
+            <div class="module-top"><div><p class="kicker">YOLOX Nano</p><h3>Detección de objetos</h3></div><button id="visionToggle" onclick="toggleVision()">Activar IA</button></div>
+            <p id="visionStats" class="muted">Esperando telemetría.</p>
+            <details class="fold"><summary>Detección y seguimiento</summary>
+              <div class="fields"><label>Perfil <select id="profile" onchange="visionSettings()"><option>ECO</option><option>BALANCED</option><option>PERFORMANCE</option></select></label>
+              <label>Confianza <span><input id="confidence" type="range" min="10" max="95" value="35" oninput="document.querySelector('#confidenceText').textContent=this.value+'%'" onchange="visionSettings()"> <span id="confidenceText">35%</span></span></label></div>
+              <label><input type="checkbox" id="showDetections" checked onchange="drawDetections(latestVision)"> Mostrar cajas en el vídeo</label>
+              <fieldset><legend>Clases de objetos</legend><div class="checks">
+                <label><input type="checkbox" class="class-filter" value="person" checked onchange="visionSettings()"> Personas</label>
+                <label><input type="checkbox" class="class-filter" value="chair" checked onchange="visionSettings()"> Sillas</label>
+                <label><input type="checkbox" class="class-filter" value="dining table" checked onchange="visionSettings()"> Mesas</label>
+                <label><input type="checkbox" class="class-filter" value="bottle" checked onchange="visionSettings()"> Botellas</label>
+                <label><input type="checkbox" class="class-filter" value="backpack" checked onchange="visionSettings()"> Mochilas</label>
+                <label><input type="checkbox" class="class-filter" value="cell phone" checked onchange="visionSettings()"> Teléfonos</label>
+                <label><input type="checkbox" class="class-filter" value="tv" checked onchange="visionSettings()"> Monitores</label>
+              </div></fieldset>
+              <div id="visionObjects" class="row"></div><p id="headTrack" class="muted"></p><button onclick="stopTracking()">Detener seguimiento</button>
+            </details>
+          </section>
+          <section class="module">
+            <div class="module-top"><div><p class="kicker">MediaPipe</p><h3>Manos y saludos</h3></div><button id="handsToggle" onclick="toggleHands()">Activar manos</button></div>
+            <p id="handsStatus" class="muted">Esperando telemetría.</p>
+            <label><input type="checkbox" id="showHands" checked> Dibujar nodos en la mano</label>
+            <strong id="waveStatus" class="gesture" role="status"></strong>
+          </section>
+        </div>
+      </article>
+    </section>
 
-<article class="card wide" id="servoTestCenter"><h2 class="title">Servo Test Center · PRUEBAS FÍSICAS INDIVIDUALES</h2>
-<p>Esta sección puede enviar PWM real tras tu autorización. Mantén cada servo suelto sujeto de forma segura, sin carga ni obstáculos. Nunca se prueba una pata completa automáticamente.</p>
-<p id="stState" role="status">DISARMED · sin diagnóstico</p><p id="stError" role="alert"></p>
-<div class="row"><label>Clave local de pruebas <input id="stKey" type="password" autocomplete="off"></label><button onclick="takeControl()">Tomar control</button><button onclick="stAction('/diagnose')">Diagnóstico sin PWM</button><button onclick="stAction('/stop')">DETENER trayectoria</button><button class="danger" onclick="stAction('/emergency')">EMERGENCIA</button></div>
-<p class="muted">Genera la clave por SSH: <code>.venv/bin/python scripts/servo_test_access.py</code>. Solo se conserva en esta pestaña. El controlador de simulación debe estar desarmado.</p>
-<p id="stPower" class="muted"></p><p id="stBus" class="muted"></p>
-<details open><summary>0 · Confirmaciones del operador (no son mediciones del software)</summary>
-<label>Salida medida que alimenta al servo, V <input id="stVoltage" type="number" step=".01" min="4.8" max="6.0" placeholder="medir"></label>
-<div id="stChecklist"></div><label><input id="stHeadSlack" type="checkbox"> Cables CSI/ultrasonido con holgura (cabeza)</label><label><input id="stHeadEarly" type="checkbox"> Autorizo probar cabeza antes de terminar patas</label>
-<p class="muted">Primer ensayo limitado a 4.8–6.0 V medidos y compatibilidad confirmada del servo concreto. La tensión nominal de batería no sirve como medición de la salida.</p></details>
-<details open><summary>1 · Configuración física del canal seleccionado</summary>
-<select id="stServo" onchange="stLoadForm()"></select>
-<div class="row"><label>Pata (vacío=cabeza) <input id="stLeg" type="number" min="1" max="6"></label><label>Articulación/eje <input id="stJoint"></label><label>Conector <input id="stConnector"></label><label>Dirección <select id="stAddress"><option value="65">0x41</option><option value="64">0x40</option></select></label><label>Canal local <input id="stChannel" type="number" min="0" max="15"></label></div>
-<div class="row"><label>Referencia ° <input id="stReference" type="number" min="0" max="180" placeholder="sin definir"></label><label>Pulso referencia µs <input id="stReferenceUs" type="number" min="500" max="2500" placeholder="sin definir"></label><label>µs por grado <input id="stScale" type="number" min="1" max="20" step=".01"></label><label>Mínimo ° <input id="stMin" type="number"></label><label>Máximo ° <input id="stMax" type="number"></label><label>Offset ° <input id="stOffset" type="number" min="-10" max="10"></label><label><input id="stInvert" type="checkbox"> Invertido</label></div>
-<div class="row"><label>Pulso mínimo µs <input id="stPulseMin" type="number"></label><label>Pulso máximo µs <input id="stPulseMax" type="number"></label><label>Velocidad °/s <input id="stVelocity" type="number" min="1" max="10"></label><label>Aceleración °/s² <input id="stAcceleration" type="number" min="1" max="30"></label></div>
-<label><input id="stMappingChecked" type="checkbox"> He inspeccionado la correspondencia del cable y canal (pendiente observar movimiento)</label><label><input id="stReferenceChecked" type="checkbox"> Referencia mecánica y pulso seguros comprobados; recorrido libre</label><button onclick="stSaveMapping()">Guardar configuración física</button>
-<p class="muted">No se presupone un centro de 90°. Con posición inicial desconocida el primer pulso puede causar un salto; primero alinear con el servo desacoplado o suelto y sujeto. Guardar no demuestra respuesta física.</p></details>
-<details><summary>ADC opcional · configurar solo después de contrastarlo con multímetro</summary><p>No mide corriente ni la tensión regulada de servo. Canales 0/4 son referencias pendientes de identificar CTRL/LOAD.</p><p>CTRL</p><label>Canal <input id="stADCctrlChannel" type="number" step=".01" value="0"></label><label>Fondo escala V <input id="stADCctrlScale" type="number" step=".01" value=""></label><label>Offset V <input id="stADCctrlOffset" type="number" step=".01" value="0"></label><label>Mínimo V <input id="stADCctrlMin" type="number" step=".01" value=""></label><label>Máximo V <input id="stADCctrlMax" type="number" step=".01" value=""></label><label>Caída máxima V <input id="stADCctrlDrop" type="number" step=".01" value=""></label><p>LOAD</p><label>Canal <input id="stADCloadChannel" type="number" step=".01" value="4"></label><label>Fondo escala V <input id="stADCloadScale" type="number" step=".01" value=""></label><label>Offset V <input id="stADCloadOffset" type="number" step=".01" value="0"></label><label>Mínimo V <input id="stADCloadMin" type="number" step=".01" value=""></label><label>Máximo V <input id="stADCloadMax" type="number" step=".01" value=""></label><label>Caída máxima V <input id="stADCloadDrop" type="number" step=".01" value=""></label><label><input id="stADCVerified" type="checkbox"> Divisor, identificación de entradas y umbrales verificados con multímetro para estas baterías</label><button onclick="stConfigureADC()">Configurar ADC para esta sesión</button></details><div id="stGroups" class="grid"></div>
-<details open><summary>2 · Autorizar solo la referencia preparada</summary><p id="stReferenceSummary">Ningún canal preparado.</p><label><input id="stAuthorize" type="checkbox"> Autorizo ahora el primer pulso del único servo seleccionado; conozco su posible salto inicial</label><button id="stActivate" disabled onclick="stActivateReference()">APLICAR REFERENCIA · PWM REAL</button><label>Incremento ° <input id="stStep" type="number" min=".1" max="2" value="1" step=".1"></label></details>
-<details open><summary>3 · Registrar observación y pasar al siguiente</summary><label><input id="stPositive" type="checkbox"> Observé el sentido positivo</label><label><input id="stNegative" type="checkbox"> Observé el sentido negativo</label><label><input id="stCorrect" type="checkbox"> Se movió el servo/articulación esperado</label><label>Observación <input id="stNote" maxlength="500" placeholder="Respuesta física, ruido, bloqueo…"></label><button id="stVerified" disabled onclick="stResult(true)">MARCAR COMO VERIFICADO</button><button id="stFailed" disabled onclick="stResult(false)">Registrar FALLÓ</button>
-<div class="row"><label><input id="stSecured" type="checkbox"> Confirmo soporte seguro para retirar la señal</label><button id="stDisable" disabled onclick="stAction('/disable',{secured:$('#stSecured').checked})">Deshabilitar SOLO el servo seleccionado</button><label><input id="stReviewed" type="checkbox"> Fallo/estado revisado</label><button onclick="stAction('/reset',{reviewed:$('#stReviewed').checked})">Reiniciar desarmado</button><button onclick="stDownload()">Descargar registro JSON</button></div></details>
-<p class="muted">STOP y emergencia cancelan órdenes y conservan la última señal; ante peligro utiliza el corte físico LOAD. No se mide posición ni corriente. Deshabilita el canal explícitamente antes de preparar el siguiente.</p>
-</article>
-</section></main><script src="/static/js/dashboard.js?v=09rc2"></script><script src="/static/js/robotics.js?v=09rc2"></script><script src="/static/js/servo-tests.js?v=09rc2"></script></body></html>
+    <section id="servos" class="view" aria-labelledby="servosTitle" hidden>
+      <header class="page-heading"><div><p class="kicker"><span class="ink-dash red"></span> Hardware real</p><h1 id="servosTitle" tabindex="-1">Banco de servos</h1></div><div class="heading-tag"><svg class="ico" aria-hidden="true" focusable="false"><use href="/static/assets/icons.svg#servo"></use></svg> Un canal a la vez</div></header>
+      <div id="servoTestCenter">
+        <div class="session-bar">
+          <div><strong id="stState" role="status">Esperando telemetría</strong><small>STOP conserva el último pulso. Usa el corte físico LOAD ante peligro.</small></div>
+          <div class="button-group"><button onclick="stAction('/stop')"><svg class="ico" aria-hidden="true" focusable="false"><use href="/static/assets/icons.svg#stop"></use></svg> Detener trayectoria</button><button class="danger" onclick="stAction('/emergency')">Emergencia</button></div>
+        </div>
+        <p id="stError" class="feedback" role="alert"></p>
+        <div class="bench-grid">
+          <article class="card pad">
+            <div class="section-title"><span class="step">1</span><h2>Preparar sesión</h2></div>
+            <label class="stacked">Clave local de pruebas <input id="stKey" type="password" autocomplete="off" spellcheck="false"></label>
+            <div class="row"><button class="primary" onclick="takeControl()">Tomar control</button><button onclick="stAction('/diagnose')">Diagnóstico sin PWM</button></div>
+            <details class="fold"><summary>Obtener la clave por SSH</summary><p>En la carpeta del proyecto, ejecuta <code>.venv/bin/python scripts/servo_test_access.py</code>. Pega la clave en esta pestaña.</p></details>
+            <p id="stPower" class="muted"></p><p id="stBus" class="muted"></p>
+            <details class="fold" open><summary>Comprobaciones físicas</summary>
+              <label class="stacked">Tensión medida en la salida del servo (V)<input id="stVoltage" type="number" min="4.8" max="6.0" step=".01" placeholder="4,8 a 6,0"></label>
+              <div id="stChecklist" class="checks single"></div>
+              <div id="stHeadChecks" class="checks single" hidden><label><input id="stHeadSlack" type="checkbox"> Cables de la cabeza con holgura</label><label><input id="stHeadEarly" type="checkbox"> Autorizo probar la cabeza antes de terminar las patas</label></div>
+            </details>
+            <details class="fold"><summary>Medición ADC opcional</summary><p class="muted">Configura el ADC solo después de contrastarlo con un multímetro. Los canales 0 y 4 requieren identificar CTRL y LOAD. La tensión regulada del servo se mide por separado.</p>
+              <fieldset><legend>CTRL</legend><div class="fields">
+                <label>Canal<input id="stADCctrlChannel" type="number" step=".01" value="0"></label>
+                <label>Fondo de escala (V)<input id="stADCctrlScale" type="number" step=".01"></label>
+                <label>Offset (V)<input id="stADCctrlOffset" type="number" step=".01" value="0"></label>
+                <label>Mínimo (V)<input id="stADCctrlMin" type="number" step=".01"></label>
+                <label>Máximo (V)<input id="stADCctrlMax" type="number" step=".01"></label>
+                <label>Caída máxima (V)<input id="stADCctrlDrop" type="number" step=".01"></label>
+              </div></fieldset>
+              <fieldset><legend>LOAD</legend><div class="fields">
+                <label>Canal<input id="stADCloadChannel" type="number" step=".01" value="4"></label>
+                <label>Fondo de escala (V)<input id="stADCloadScale" type="number" step=".01"></label>
+                <label>Offset (V)<input id="stADCloadOffset" type="number" step=".01" value="0"></label>
+                <label>Mínimo (V)<input id="stADCloadMin" type="number" step=".01"></label>
+                <label>Máximo (V)<input id="stADCloadMax" type="number" step=".01"></label>
+                <label>Caída máxima (V)<input id="stADCloadDrop" type="number" step=".01"></label>
+              </div></fieldset>
+              <label><input id="stADCVerified" type="checkbox"> Divisor, entradas y umbrales verificados con multímetro</label>
+              <button onclick="stConfigureADC()">Configurar ADC para esta sesión</button>
+            </details>
+          </article>
+          <div class="column">
+            <article class="card pad">
+              <div class="section-title"><span class="step">2</span><h2>Elegir y preparar el servo</h2></div>
+              <label class="stacked">Articulación y canal<select id="stServo" onchange="stSelectChannel()"></select></label>
+              <p id="stChannelInfo" class="channel-info">Esperando los canales del robot.</p>
+              <details class="fold"><summary>Configurar este canal</summary>
+                <div class="fields">
+                  <label>Pata (vacío para cabeza)<input id="stLeg" type="number" min="1" max="6"></label>
+                  <label>Articulación o eje<input id="stJoint"></label><label>Conector<input id="stConnector"></label>
+                  <label>Dirección I²C<select id="stAddress"><option value="65">0x41</option><option value="64">0x40</option></select></label>
+                  <label>Canal local<input id="stChannel" type="number" min="0" max="15"></label>
+                  <label>Referencia (°)<input id="stReference" type="number" min="0" max="180" placeholder="Sin definir"></label>
+                  <label>Pulso de referencia (µs)<input id="stReferenceUs" type="number" min="500" max="2500" placeholder="Sin definir"></label>
+                  <label>µs por grado<input id="stScale" type="number" min="1" max="20" step=".01"></label>
+                  <label>Mínimo (°)<input id="stMin" type="number"></label><label>Máximo (°)<input id="stMax" type="number"></label>
+                  <label>Offset (°)<input id="stOffset" type="number"></label>
+                  <label>Pulso mínimo (µs)<input id="stPulseMin" type="number"></label><label>Pulso máximo (µs)<input id="stPulseMax" type="number"></label>
+                  <label>Velocidad (°/s)<input id="stVelocity" type="number" min="1" max="10"></label>
+                  <label>Aceleración (°/s²)<input id="stAcceleration" type="number" min="1" max="30"></label>
+                </div>
+                <div class="checks single">
+                  <label><input id="stInvert" type="checkbox"> Invertir sentido</label>
+                  <label><input id="stMappingChecked" type="checkbox"> He inspeccionado la correspondencia del cable y canal</label>
+                  <label><input id="stReferenceChecked" type="checkbox"> Referencia mecánica y pulso seguros comprobados, con recorrido libre</label>
+                </div>
+                <p class="muted">El primer pulso puede causar un salto desde la posición actual. Comprueba la referencia con el servo sujeto y sin carga.</p>
+                <button id="stSave" onclick="stSaveMapping()">Guardar configuración física</button>
+              </details>
+              <label id="stChannel12Option" class="special-check" hidden><input id="stChannel12" type="checkbox"> Autorizo la prueba individual del canal 12 antes de verificar la pata 1</label>
+              <button id="stPrepareButton" class="primary" disabled onclick="stPrepare()">Preparar prueba <svg class="ico" aria-hidden="true" focusable="false"><use href="/static/assets/icons.svg#arrow"></use></svg></button>
+              <p id="stPrepareHint" class="muted hint"></p>
+            </article>
+            <article class="card pad">
+              <div class="section-title"><span class="step">3</span><h2>Probar movimiento</h2></div>
+              <p id="stReferenceSummary" class="channel-info">Ningún canal preparado.</p>
+              <label class="checkline"><input id="stAuthorize" type="checkbox"> Autorizo el primer pulso de este servo y conozco su posible salto inicial</label>
+              <button id="stActivate" class="primary" disabled onclick="stActivateReference()"><svg class="ico" aria-hidden="true" focusable="false"><use href="/static/assets/icons.svg#bolt"></use></svg> Aplicar referencia · PWM real</button>
+              <div class="jog-control">
+                <label>Incremento (°)<input id="stStep" type="number" min=".1" max="2" value="1" step=".1"></label>
+                <div class="button-group"><button id="stMinus" disabled onclick="stMove(-1)">Mover −</button><button id="stPlus" disabled onclick="stMove(1)">Mover +</button></div>
+              </div>
+              <p id="stMoveHint" class="muted hint"></p>
+              <div class="release-block">
+                <label><input id="stSecured" type="checkbox"> Confirmo soporte seguro para retirar la señal</label>
+                <button id="stDisable" disabled onclick="stAction('/disable',{secured:$('#stSecured').checked})"><svg class="ico" aria-hidden="true" focusable="false"><use href="/static/assets/icons.svg#power"></use></svg> Deshabilitar salida</button>
+              </div>
+            </article>
+            <article class="card pad">
+              <div class="section-title"><span class="step">4</span><h2>Registrar resultado</h2></div>
+              <div class="checks"><label><input id="stPositive" type="checkbox"> Observé el giro positivo</label><label><input id="stNegative" type="checkbox"> Observé el giro negativo</label><label><input id="stCorrect" type="checkbox"> Se movió la articulación esperada</label></div>
+              <label class="stacked">Observación<input id="stNote" maxlength="500" placeholder="Movimiento, ruido o bloqueo observado"></label>
+              <div class="row"><button id="stVerified" disabled onclick="stResult(true)">Marcar como verificado</button><button id="stFailed" disabled onclick="stResult(false)">Registrar fallo</button></div>
+              <details class="fold"><summary>Registro y recuperación</summary><div class="checks"><label><input id="stReviewed" type="checkbox"> He revisado el fallo o estado</label></div><div class="row"><button onclick="stAction('/reset',{reviewed:$('#stReviewed').checked})">Reiniciar desarmado</button><button onclick="stDownload()">Descargar registro JSON</button></div></details>
+            </article>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="simulador" class="view" aria-labelledby="simuladorTitle" hidden>
+      <header class="page-heading"><div><p class="kicker"><span class="ink-dash blue"></span> Entorno virtual</p><h1 id="simuladorTitle" tabindex="-1">Simulador</h1></div><div class="heading-tag"><svg class="ico" aria-hidden="true" focusable="false"><use href="/static/assets/icons.svg#gamepad"></use></svg> Movimiento simulado</div></header>
+      <div class="sim-grid">
+        <article class="card pad">
+          <div class="section-title"><span class="icon-block blue"><svg class="ico" aria-hidden="true" focusable="false"><use href="/static/assets/icons.svg#shield"></use></svg></span><h2>Sesión de control</h2></div>
+          <strong id="state">Esperando telemetría</strong><p id="controlState" class="muted"></p><p id="hardwareLock" class="muted"></p>
+          <div class="row"><button class="primary" onclick="takeControl()">Tomar control</button><button onclick="post('/api/robot/arm')">Armar simulación</button><button onclick="post('/api/robot/disarm')">Desarmar</button></div>
+          <div class="row"><button class="danger" onclick="post('/api/robot/stop')">Emergencia simulada</button><button onclick="post('/api/robot/reset-stop')">Reiniciar parada</button></div>
+        </article>
+        <article class="card pad">
+          <div class="section-title"><span class="icon-block blue"><svg class="ico" aria-hidden="true" focusable="false"><use href="/static/assets/icons.svg#gamepad"></use></svg></span><h2>Control manual</h2></div>
+          <p class="muted">Arma la simulación y elige el modo manual. Mantén WASD o arrastra el joystick para mover el hexápodo virtual.</p>
+          <div class="row"><button onclick="mode('MANUAL')">Manual</button><button onclick="mode('IDLE')">Reposo</button><button onclick="mode('AUTONOMOUS')">Autónomo</button><button onclick="mode('GESTURE_CONTROL')">Gestos</button></div>
+          <p id="gestureState" class="muted"></p>
+          <div class="manual-pad">
+            <div id="joystick" tabindex="0" role="group" aria-label="Joystick virtual, teclado WASD"><span>↑</span><b>←　●　→</b><span>↓</span></div>
+            <div><label class="stacked">Velocidad<input id="speed" type="range" min="0" max="30" value="10"></label>
+              <div class="directions"><button onclick="cmd('forward')">Adelante</button><button aria-label="Izquierda" onclick="cmd('left')">←</button><button onclick="cmd('stop')">Alto</button><button aria-label="Derecha" onclick="cmd('right')">→</button><button onclick="cmd('back')">Atrás</button></div>
+            </div>
+          </div>
+        </article>
+        <article class="card pad">
+          <div class="section-title"><span class="icon-block red"><svg class="ico" aria-hidden="true" focusable="false"><use href="/static/assets/icons.svg#servo"></use></svg></span><h2>Marcha y postura</h2></div>
+          <canvas id="robotCanvas" width="420" height="280" aria-label="Postura comandada del hexápodo simulado"></canvas>
+          <div class="legs" aria-label="Ángulos comandados por pata">
+            <span class="leg">Pata 1 · —</span>
+            <span class="leg">Pata 2 · —</span>
+            <span class="leg">Pata 3 · —</span>
+            <span class="leg">Pata 4 · —</span>
+            <span class="leg">Pata 5 · —</span>
+            <span class="leg">Pata 6 · —</span>
+          </div>
+          <details class="fold"><summary>Ajustes de marcha</summary>
+            <div class="fields"><label>Marcha<select id="gait"><option value="wave">Wave</option><option value="ripple">Ripple</option><option value="tripod">Tripod</option></select></label>
+              <label>Altura (mm)<input id="height" type="number" value="25" min="10" max="60"></label>
+              <label>Paso (mm)<input id="stepLength" type="number" value="10" min="0" max="30"></label>
+              <label>Elevación (mm)<input id="lift" type="number" value="5" min="0" max="15"></label>
+              <label>Frecuencia (Hz)<input id="frequency" type="number" step=".05" value=".15" min=".05" max=".5"></label>
+            </div>
+            <div class="row"><button onclick="saveMotion()">Aplicar marcha</button><button onclick="post('/api/motion/posture',{height:25})">Postura neutral</button><button onclick="post('/api/motion/posture',{height:15})">Reposo simulado</button></div>
+          </details>
+          <details class="fold"><summary>Cabeza y seguimiento</summary>
+            <div class="fields"><label>Pan (°)<input id="pan" type="number" min="0" max="180" value="90"></label><label>Tilt (°)<input id="tilt" type="number" min="0" max="180" value="90"></label></div>
+            <div class="row"><button onclick="post('/api/head',{pan:+$('#pan').value,tilt:+$('#tilt').value})">Mover cabeza</button><button onclick="centerHead()">Centrar</button><button onclick="post('/api/head/mode',{mode:'TRACK'})">Seguir objeto</button><button onclick="post('/api/head/mode',{mode:'SCAN'})">Escanear</button><button onclick="post('/api/robot/halt')">Detener cabeza</button></div>
+          </details>
+        </article>
+        <article class="card pad">
+          <div class="section-title"><span class="icon-block yellow"><svg class="ico" aria-hidden="true" focusable="false"><use href="/static/assets/icons.svg#radar"></use></svg></span><h2>Sensores y radar</h2></div>
+          <p id="sensorState" class="muted">Esperando lecturas.</p>
+          <canvas id="radarCanvas" width="420" height="240" aria-label="Radar sectorial, con zonas desconocidas sin marcas"></canvas>
+          <details class="fold"><summary>Escenario de prueba simulado</summary>
+            <p class="muted">Con el simulador desarmado, puedes inyectar lecturas de prueba.</p>
+            <div class="fields"><label>Distancia (cm)<input id="simDistance" type="number" value="100" min="2" max="299"></label><label>Inclinación roll (°)<input id="simRoll" type="number" value="0"></label></div>
+            <div class="checks"><label><input id="simUnknown" type="checkbox"> Sin eco</label><label><input id="simBattery" type="checkbox"> Fallo de batería</label></div>
+            <div class="row"><button onclick="setScenario(true)">Inyectar lecturas</button><button onclick="setScenario(false)">Quitar escenario</button></div>
+          </details>
+        </article>
+        <article class="card pad">
+          <div class="section-title"><span class="icon-block blue"><svg class="ico" aria-hidden="true" focusable="false"><use href="/static/assets/icons.svg#sliders"></use></svg></span><h2>Calibración simulada</h2></div>
+          <p class="muted">Estos ajustes corresponden al modelo virtual.</p>
+          <button onclick="mode('CALIBRATION')">Entrar en calibración</button>
+          <label class="stacked">Servo<select id="servoSelect" onchange="loadServoForm()"></select></label><p id="servoInfo" class="channel-info"></p>
+          <div class="fields">
+            <label>Neutral (°)<input id="calNeutral" type="number" value="90" min="0" max="180"></label>
+            <label>Mínimo (°)<input id="calMin" type="number" value="60" min="0" max="180"></label>
+            <label>Máximo (°)<input id="calMax" type="number" value="120" min="0" max="180"></label>
+            <label>Offset (°)<input id="calOffset" type="number" value="0" min="-90" max="90"></label>
+            <label>Velocidad (°/s)<input id="calVelocity" type="number" value="20" min="1" max="60"></label>
+            <label>Aceleración (°/s²)<input id="calAcceleration" type="number" value="60" min="1" max="180"></label>
+            <label>Pulso mínimo (µs)<input id="calPulseMin" type="number" value="1000" min="500" max="2500"></label>
+            <label>Pulso máximo (µs)<input id="calPulseMax" type="number" value="2000" min="500" max="2500"></label>
+          </div>
+          <div class="checks"><label><input id="calInvert" type="checkbox"> Invertido</label><label><input id="calIdentified" type="checkbox"> Identificado</label><label><input id="calDone" type="checkbox"> Calibrado</label></div>
+          <div class="row"><button onclick="saveServo()">Guardar configuración</button><button onclick="servoStep(-1)">−1°</button><button onclick="servoStep(1)">+1°</button><button onclick="recordNeutral()">Registrar neutral</button><button onclick="post('/api/calibration/'+$('#servoSelect').value+'/disable')">Deshabilitar servo</button></div>
+          <p id="calibrationState" class="muted"></p>
+        </article>
+        <article class="card pad">
+          <div class="section-title"><span class="icon-block violet"><svg class="ico" aria-hidden="true" focusable="false"><use href="/static/assets/icons.svg#chip"></use></svg></span><h2>LED y eventos</h2></div>
+          <div class="fields"><label>Color<input id="ledColor" type="color" value="#00b478"></label><label>Brillo<input id="ledBrightness" type="range" min="0" max="20" value="5"></label></div>
+          <div class="row"><button onclick="setLEDs()">Encender LED simulado</button><button onclick="post('/api/leds',{rgb:[0,0,0],brightness:0})">Apagar</button></div>
+          <p id="ledState" class="muted"></p><h3>Eventos de control</h3><pre id="robotEvents"></pre>
+        </article>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

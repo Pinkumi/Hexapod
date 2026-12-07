@@ -9,7 +9,11 @@ setInterval(async()=>{
   catch(e){window.controlToken=null;heldDirection=null;$('#controlState').textContent=e.message;}
   finally{renewalBusy=false;}
 },700);
-function releaseMotion(){heldDirection=null;if(window.controlToken)post('/api/robot/halt');}
+function releaseMotion(){
+  const wasMoving = heldDirection !== null;
+  heldDirection = null;
+  if (wasMoving && window.controlToken) post('/api/robot/halt');
+}
 setInterval(async()=>{
   if(!heldDirection||!window.controlToken||commandBusy)return;
   commandBusy=true;
@@ -19,12 +23,16 @@ setInterval(async()=>{
 },200);
 const keys={w:'forward',s:'back',a:'turn_left',d:'turn_right'};
 window.addEventListener('keydown',e=>{
-  if(/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)||window.servoTestActive)return;
+  if ($('#simulador').hidden || /^(INPUT|SELECT|TEXTAREA|BUTTON|SUMMARY|A)$/.test(e.target.tagName) || window.servoTestActive) return;
   if(keys[e.key.toLowerCase()]){e.preventDefault();heldDirection=keys[e.key.toLowerCase()];}
-  if(e.code==='Space'){e.preventDefault();releaseMotion();}
+  if(e.code==='Space'){e.preventDefault();heldDirection=null;if(window.controlToken)post('/api/robot/halt');}
 });
 window.addEventListener('keyup',e=>{if(keys[e.key.toLowerCase()])releaseMotion();});
 window.addEventListener('blur',releaseMotion);
+window.addEventListener('hexavision:view', () => {
+  if ($('#simulador').hidden) releaseMotion();
+  else if (robotSnapshot) window.renderRobot(robotSnapshot);
+});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseMotion();});
 const joystick=$('#joystick');
 function drag(e){
@@ -55,7 +63,8 @@ function setScenario(enabled){post('/api/simulation/sensors',{enabled,distance_c
 function setLEDs(){const h=$('#ledColor').value;post('/api/leds',{rgb:[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)),brightness:+$('#ledBrightness').value/100});}
 window.renderRobot=function(s){
   robotSnapshot=s;
-  $('#hardwareLock').textContent=s.servo_tests?.output_may_hold?'Hay una señal física individual activa o incierta: revisa Servo Test Center':s.physical_lock_reason+' · marcha física bloqueada';
+  if ($('#simulador').hidden) return;
+  $('#hardwareLock').textContent=s.servo_tests?.output_may_hold?'Hay una señal física activa o incierta. Revisa el banco de servos.':'La marcha de esta sección controla el modelo virtual.';
   $('#controlState').textContent=`${window.controlToken?'Este navegador tiene una sesión':'Sin sesión propia'} · propietario ${s.controller.owned?'activo':'ninguno'} · jitter ${s.controller.jitter_ms} ms · ${s.fault||'sin fallo'}`;
   $('#gestureState').textContent=`Gesto confirmado: ${s.gesture||'ninguno'} · modo ${s.mode}`;
   const cal=s.calibration,select=$('#servoSelect');

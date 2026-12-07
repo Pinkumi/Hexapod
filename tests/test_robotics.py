@@ -125,6 +125,24 @@ def test_ultrasonic_unknown_and_sector_separation():
     with pytest.raises(RuntimeError):Ultrasonic.open()
 
 
+def test_ultrasonic_does_not_reuse_an_echo_as_a_new_measurement():
+    class EchoSensor:
+        latest_echo = (1, 80)
+
+    sensor = EchoSensor()
+    ultrasonic = Ultrasonic(sensor)
+    assert ultrasonic.read(1.1)['timestamp'] == 1
+    assert ultrasonic.read(1.2)['timestamp'] == 1
+    assert len(ultrasonic.samples) == 1
+    sensor.latest_echo = (1.3, None)
+    assert ultrasonic.read(1.3)['cm'] is None
+    assert ultrasonic.read(1.4)['status'] == 'UNKNOWN'
+    assert ultrasonic.failures == 1
+    sensor.latest_echo = (1.5, 40)
+    assert ultrasonic.read(1.5)['cm'] == 40
+    assert ultrasonic.read(2.1)['cm'] is None
+
+
 def test_imu_and_adc():
     imu=MPU6050(MemoryBus())
     assert imu.process([0,0,1],[0,0,0],1)['roll']==0

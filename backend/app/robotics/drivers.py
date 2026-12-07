@@ -1,6 +1,6 @@
 """Protocolos propios. Buses inyectados; ningún constructor abre hardware.
 
-Los drivers físicos no se conectan al servidor hasta la puesta en marcha verificada.
+Los drivers físicos se pueden usar en las pruebas locales de periféricos.
 """
 import math
 import time
@@ -105,6 +105,8 @@ class MPU6050:
             raise RuntimeError('WHO_AM_I no corresponde a MPU6050')
         for register, value in ((0x6B, 1), (0x1A, 3), (0x1B, 0), (0x1C, 0)):
             self.bus.write_byte_data(0x68, register, value)
+        time.sleep(.1)
+        self.last = None
         self.ready = True
 
     @staticmethod
@@ -182,13 +184,25 @@ class Ultrasonic:
         self.samples = deque(maxlen=5)
         self.last_valid = None
         self.failures = 0
+        self._last_echo = None
+        self._last_reading = None
 
     @classmethod
     def open(cls, *, levels_verified=False):
         if not levels_verified:
             raise RuntimeError('Verificar Echo a 3.3 V antes de solicitar GPIO')
         from gpiozero import DistanceSensor
-        return cls(DistanceSensor(echo=22, trigger=27, max_distance=3, queue_len=1, partial=True))
+
+        class EchoSensor(DistanceSensor):
+            latest_echo = None
+
+            def _read(self):
+                value = super()._read()
+                # La cola de gpiozero descarta None y retiene la última distancia.
+                self.latest_echo = (time.monotonic(), None if value is None else value * self.max_distance * 100)
+                return value
+
+        return cls(EchoSensor(echo=22, trigger=27, max_distance=3, queue_len=1, partial=True))
 
     def process(self, cm, now, pan=0):
         if cm is None or not math.isfinite(cm) or not 2 <= cm < 300:
@@ -205,6 +219,14 @@ class Ultrasonic:
                     last_valid=now, pan=pan)
 
     def read(self, now, pan=0):
+        if hasattr(self.sensor, 'latest_echo'):
+            echo = self.sensor.latest_echo
+            if echo is None or now - echo[0] > .5:
+                return self.process(None, now, pan)
+            if echo is not self._last_echo:
+                self._last_echo = echo
+                self._last_reading = self.process(echo[1], echo[0], pan)
+            return dict(self._last_reading)
         try:
             # gpiozero usa espera de eco acotada; no se interpreta máximo como camino libre.
             cm = self.sensor.distance * 100
@@ -221,6 +243,29 @@ class LEDs:
     def __init__(self, revision=None, spi=None, strip=None):
         self.revision, self.spi, self.strip = revision, spi, strip
         self.state = dict(rgb=[0, 0, 0], brightness=0, effect='off', hardware='SIMULATED')
+
+    @classmethod
+    def open(cls, revision):
+        if revision == 2:
+            from pathlib import Path
+            if not Path('/dev/spidev0.0').exists():
+                raise OSError('No está disponible /dev/spidev0.0 para la placa V2')
+            from spidev import SpiDev
+            spi = SpiDev(0, 0)
+            return cls(revision, spi=spi)
+        if revision == 1:
+            from rpi_ws281x import PixelStrip, WS2811_STRIP_GRB
+            strip = PixelStrip(7, 18, brightness=255, strip_type=WS2811_STRIP_GRB)
+            strip.begin()
+            return cls(revision, strip=strip)
+        raise ValueError('La revisión de placa debe ser 1 o 2')
+
+    def close(self):
+        try:
+            self.set([0, 0, 0], 0, 'off')
+        finally:
+            if self.spi is not None:
+                self.spi.close()
 
     def set(self, rgb, brightness=.05, effect='solid'):
         if len(rgb) != 3 or any(type(v) is not int or not 0 <= v <= 255 for v in rgb):

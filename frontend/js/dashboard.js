@@ -1,7 +1,7 @@
 /* Controles del panel existente; una conexión de telemetría, detecciones sin persistencia. */
-const $ = selector => document.querySelector(selector);
 let latestVision = null, receivedAt = 0, socket;
-let lastFrameSize = '', imageRetryAt = 0;
+let currentCamera = null, imageRetryAt = 0, cameraBusy = false;
+let lastSettings = '', lastVisionSettings = '';
 async function request(url, body) {
   const options = body === undefined ? {} : {method:'POST', headers:{'Content-Type':'application/json', ...(window.controlToken?{'X-Control-Token':window.controlToken}:{})}, body:JSON.stringify(body)};
   const response = await fetch(url, options);
@@ -10,40 +10,96 @@ async function request(url, body) {
   return data;
 }
 async function action(task) {
-  try { return await task(); } catch (e) { $('#connection').textContent = e.message; }
+  try { dismissError(); return await task(); } catch (e) { showError(e.message); }
 }
 async function post(url, body={}) { await action(async()=>{await request(url, body); await refresh();}); }
 function mode(mode) { post('/api/robot/mode', {mode}); }
 function cmd(direction) { if(direction==='stop')post('/api/robot/halt'); else post('/api/robot/command', {direction,speed:$('#speed')?+$('#speed').value/100:.1}); }
 async function refresh() { render(await request('/api/robot/state')); }
 function render(s) {
-  $('#state').textContent = `${s.mode} · ${s.armed?'ARMADO':'DESARMADO'}`;
+  const tests = s.servo_tests;
+  setText($('#state'), s.mode + ' · ' + (s.armed ? 'Armado' : 'Desarmado'));
+  setText($('#systemArmed'), s.emergency_stop ? 'En emergencia' : s.armed ? 'Armado' : 'Desarmado');
+  if (tests) {
+    setText($('#systemPwm'), tests.output_may_hold ? 'Activa o incierta' : 'Deshabilitada');
+    setText($('#systemCount'), tests.verified + ' / ' + tests.servos.length);
+    $('#systemProgress').max = tests.servos.length || 1;
+    $('#systemProgress').value = tests.verified;
+    window.servoTestActive = tests.output_may_hold || tests.state === 'READY_FOR_CALIBRATION';
+    $('#activeTest').hidden = !window.servoTestActive;
+    if (window.servoTestActive) {
+      const status = tests.output_may_hold ? 'PWM activo o incierto' : 'Referencia preparada';
+      setText($('#activeTestText'), status + ' · ' + (tests.selected || 'servo individual'));
+    }
+    window.renderServoTests(tests);
+  }
   if (s.camera) renderCamera(s.camera);
   if (s.vision) updateVision(s.vision);
   if (s.hands) updateHands(s.hands);
-  if (window.renderRobot) window.renderRobot(s);
-  if (window.renderServoTests && s.servo_tests) window.renderServoTests(s.servo_tests);
+  window.renderRobot(s);
 }
+
 function renderCamera(s) {
+  currentCamera = s;
   const img = $('#liveImage');
-  $('#camfps').textContent = `${s.available?s.fps:0} FPS · ${(s.frame_size||s.resolution).join('×')}`;
-  $('#cammsg').textContent = s.error || (s.available ? 'CSI real · ver estado en Servo Test Center' : 'Cámara apagada');
-  if (s.available) {
+  const size = s.frame_size || s.resolution;
+  const visible = s.available && !$('#panel').hidden;
+  const failed = Boolean(s.error);
+  setText($('#camfps'), size.join(' × ') + '  /  ' + (s.available ? s.fps : 0) + ' FPS');
+  setText($('#cammsg'), s.error || 'Cámara en reposo');
+  setText($('#cameraState'), failed ? 'Error' : s.available ? 'En vivo' : 'Apagada');
+  $('#cameraBadge').dataset.state = failed ? 'error' : s.available ? 'live' : 'off';
+  $('#cameraStart').hidden = s.available;
+  $('#cameraStart').disabled = cameraBusy;
+  $('#cameraStop').hidden = !s.available;
+  $('#cameraStop').disabled = cameraBusy;
+  $('#liveFrame').hidden = !visible;
+  $('#cameraEmpty').hidden = visible;
+  const settings = s.resolution.join(',') + '/' + s.quality;
+  if (lastSettings !== settings) {
+    lastSettings = settings;
+    $('#res').value = s.resolution.join(',');
+    $('#quality').value = s.quality;
+    $('#jpegValue').value = s.quality;
+  }
+  if (visible) {
     img.hidden = false;
-    if (!img.getAttribute('src') && Date.now() >= imageRetryAt) img.src = `/stream.mjpg?t=${Date.now()}`;
-  } else {
-    img.removeAttribute('src'); img.hidden = true; clearDetections();
+    if (!img.getAttribute('src') && Date.now() >= imageRetryAt) img.src = '/stream.mjpg?t=' + Date.now();
+  } else if (!img.hidden || img.hasAttribute('src')) {
+    img.removeAttribute('src');
+    img.hidden = true;
+    clearDetections();
+    clearHands();
   }
 }
-$('#liveImage').onerror = () => { $('#liveImage').removeAttribute('src'); imageRetryAt=Date.now()+2000; clearDetections(); };
-$('#liveImage').onload = () => drawDetections(latestVision);
-function cameraOn() { action(async()=>{const s=await request('/api/camera/start',{});renderCamera(s);}); }
-function cameraOff() { action(async()=>{renderCamera(await request('/api/camera/stop',{}));updateVision(await request('/api/vision/status'));}); }
-function cameraSettings() { action(async()=>{
-  const [width,height]=$('#res').value.split(',').map(Number);
-  $('#liveImage').removeAttribute('src');clearDetections();
-  renderCamera(await request('/api/camera/settings',{width,height,quality:+$('#quality').value,rotation:0}));
-}); }
+$('#liveImage').onerror = () => {
+  if (!$('#liveImage').hasAttribute('src')) return;
+  imageRetryAt = Date.now() + 2000;
+  $('#liveImage').removeAttribute('src');
+  clearDetections();
+  clearHands();
+};
+$('#liveImage').onload = () => { drawDetections(latestVision); drawHands(); };
+window.addEventListener('hexavision:view', () => {
+  if (currentCamera) renderCamera(currentCamera);
+});
+async function cameraCommand(path, body = {}) {
+  if (cameraBusy) return;
+  cameraBusy = true;
+  $('#cameraStart').disabled = $('#cameraStop').disabled = true;
+  try {
+    await action(async () => renderCamera(await request('/api/camera/' + path, body)));
+  } finally {
+    cameraBusy = false;
+    if (currentCamera) renderCamera(currentCamera);
+  }
+}
+function cameraOn() { return cameraCommand('start'); }
+function cameraOff() { return cameraCommand('stop'); }
+function cameraSettings() {
+  const [width, height] = $('#res').value.split(',').map(Number);
+  return cameraCommand('settings', {width, height, quality: Number($('#quality').value), rotation: 0});
+}
 function toggleVision() { action(async()=>updateVision(await request(latestVision?.enabled?'/api/vision/stop':'/api/vision/start',{}))); }
 function visionSettings() { action(async()=>updateVision(await request('/api/vision/settings',{
   profile:$('#profile').value,confidence:+$('#confidence').value/100,
@@ -53,9 +109,20 @@ function selectTarget(cls,x,y) { action(async()=>updateVision(await request('/ap
 function stopTracking() { action(async()=>updateVision(await request('/api/vision/track/stop',{}))); }
 function updateVision(v) {
   latestVision=v;receivedAt=performance.now();
-  $('#visionToggle').textContent=v.enabled?'Desactivar IA':'Activar IA';
+  setText($('#visionToggle'), v.enabled ? 'Desactivar IA' : 'Activar IA');
+  $('#visionToggle').disabled = !v.enabled && !currentCamera?.available;
+  $('#visionToggle').title = $('#visionToggle').disabled ? 'Enciende primero la cámara' : '';
+  setText($('#systemVision'), v.error ? 'Error' : v.loading ? 'Cargando' : v.enabled ? 'Activa' : 'Inactiva');
+  const settings = JSON.stringify([v.profile, v.confidence, v.classes]);
+  if (settings !== lastVisionSettings) {
+    lastVisionSettings = settings;
+    $('#profile').value = v.profile;
+    $('#confidence').value = Math.round(v.confidence * 100);
+    setText($('#confidenceText'), $('#confidence').value + '%');
+    document.querySelectorAll('.class-filter').forEach(box => { box.checked = v.classes.includes(box.value); });
+  }
   const m=v.metrics||{};
-  $('#visionStats').textContent=v.error || `${v.loading?'Cargando modelo':v.enabled?'IA activa':'IA apagada'} · ${v.people_count} personas · ${v.fps} FPS IA · ${v.latency_ms??'—'} ms · CPU ${m.cpu_percent??'—'}% · RAM ${m.memory_mb??'—'} MB · ${m.temperature_c?.toFixed(1)??'—'} °C`;
+  setText($('#visionStats'), v.error || (!v.enabled ? (currentCamera?.available ? 'Detección en reposo.' : 'Enciende la cámara para detectar objetos.') : `${v.loading?'Cargando modelo':v.enabled?'IA activa':'IA apagada'} · ${v.people_count} personas · ${v.fps} FPS IA · ${v.latency_ms??'—'} ms · CPU ${m.cpu_percent??'—'}% · RAM ${m.memory_mb??'—'} MB · ${m.temperature_c?.toFixed(1)??'—'} °C`));
   const list=$('#visionObjects');list.replaceChildren();
   for (const d of v.detections||[]) {
     const b=document.createElement('button');b.textContent=`Seguir ${d.class} (${Math.round(d.confidence*100)}%)`;
@@ -65,14 +132,20 @@ function updateVision(v) {
   $('#headTrack').textContent=h?.enabled?`${h.state} · pan ${h.pan_deg}° / tilt ${h.tilt_deg}° · SIMULADO`:'Seguimiento apagado · cuello simulado';
   drawDetections(v);
 }
+let detectionDrawn = false;
 function clearDetections() {
-  const c=$('#detectionCanvas');c.getContext('2d').clearRect(0,0,c.width,c.height);
+  if (!detectionDrawn) return;
+  const c = $('#detectionCanvas');
+  c.getContext('2d').clearRect(0, 0, c.width, c.height);
+  detectionDrawn = false;
 }
 function drawDetections(v) {
   const canvas=$('#detectionCanvas'),img=$('#liveImage');clearDetections();
   if (!v?.enabled || !$('#showDetections').checked || img.hidden || !img.naturalWidth) return;
   if (v.age_seconds===null || v.age_seconds+(performance.now()-receivedAt)/1000>=2) return;
   if (!v.frame_size || v.frame_size[0]!==img.naturalWidth || v.frame_size[1]!==img.naturalHeight) return;
+  if (!v.detections.length) return;
+  detectionDrawn = true;
   canvas.width=img.naturalWidth;canvas.height=img.naturalHeight;
   const c=canvas.getContext('2d');c.lineWidth=2;c.font='16px system-ui';
   for(const d of v.detections||[]) {
@@ -84,9 +157,19 @@ function drawDetections(v) {
 }
 function connect() {
   socket=new WebSocket(`${location.protocol==='https:'?'wss':'ws'}://${location.host}/ws/telemetry`);
-  socket.onopen=()=>{$('#connection').textContent='Conectado · procesamiento local';};
-  socket.onmessage=e=>render(JSON.parse(e.data));
-  socket.onclose=()=>{clearHands();clearDetections();$('#visionObjects').replaceChildren();$('#connection').textContent='Sin conexión · reconectando…';setTimeout(connect,2000);};
+  socket.onopen = () => {
+    $('#connection').parentElement.dataset.link = 'online';
+    setText($('#connection'), 'En línea');
+  };
+  socket.onmessage = e => render(JSON.parse(e.data));
+  socket.onclose = () => {
+    clearHands();
+    clearDetections();
+    $('#visionObjects').replaceChildren();
+    $('#connection').parentElement.dataset.link = 'offline';
+    setText($('#connection'), 'Sin conexión');
+    setTimeout(connect, 2000);
+  };
   socket.onerror=()=>socket.close();
 }
 setInterval(()=>{
@@ -95,16 +178,24 @@ setInterval(()=>{
 },250);
 window.addEventListener('resize',()=>drawDetections(latestVision));
 window.addEventListener('blur',()=>{if(latestVision)clearDetections();});
-action(refresh);connect();
+document.addEventListener('DOMContentLoaded', () => { action(refresh); connect(); });
 
 let latestHands=null, handsReceived=0;
 const handEdges=[[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[0,17],[17,18],[18,19],[19,20]];
 function toggleHands(){action(async()=>updateHands(await request(latestHands?.enabled?'/api/hands/stop':'/api/hands/start',{})));}
-function clearHands(){const c=$('#handCanvas');c.getContext('2d').clearRect(0,0,c.width,c.height);}
+let handsDrawn = false;
+function clearHands() {
+  if (!handsDrawn) return;
+  const c = $('#handCanvas');
+  c.getContext('2d').clearRect(0, 0, c.width, c.height);
+  handsDrawn = false;
+}
 function updateHands(h){
   latestHands=h;handsReceived=performance.now();
-  $('#handsToggle').textContent=h.enabled?'Desactivar manos':'Activar manos';
-  $('#handsStatus').textContent=h.error||(h.loading?'Cargando MediaPipe…':!h.enabled?'Manos apagadas':
+  setText($('#handsToggle'), h.enabled ? 'Desactivar manos' : 'Activar manos');
+  $('#handsToggle').disabled = !h.enabled && !currentCamera?.available;
+  $('#handsToggle').title = $('#handsToggle').disabled ? 'Enciende primero la cámara' : '';
+  $('#handsStatus').textContent=h.error||(h.loading?'Cargando MediaPipe…':!h.enabled?(currentCamera?.available?'Detección en reposo.':'Enciende la cámara para reconocer una mano.'):
     `${h.fps} FPS manos · ${h.latency_ms??'—'} ms · `+(h.hands.length?(h.hands[0].palm_front&&h.hands[0].open?'Palma frontal estimada · mueve a izquierda y derecha':'Mano visible · abre la palma hacia la cámara'):'No se ve una mano'));
   $('#waveStatus').textContent=h.event?.message||'';drawHands();
 }
@@ -112,6 +203,8 @@ function drawHands(){
   clearHands();const h=latestHands,img=$('#liveImage'),canvas=$('#handCanvas');
   if(!h?.enabled||h.age_seconds===null||h.age_seconds+(performance.now()-handsReceived)/1000>=.8||img.hidden||!img.naturalWidth)return;
   if(!$('#showHands').checked||!h.frame_size||h.frame_size[0]!==img.naturalWidth||h.frame_size[1]!==img.naturalHeight)return;
+  if (!h.hands.length) return;
+  handsDrawn = true;
   canvas.width=img.naturalWidth;canvas.height=img.naturalHeight;const c=canvas.getContext('2d');c.lineWidth=2;
   for(const hand of h.hands){
     const pts=hand.points.map(p=>({x:p.x*canvas.width,y:p.y*canvas.height}));
