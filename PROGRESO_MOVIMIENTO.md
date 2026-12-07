@@ -43,7 +43,8 @@ Cinemática con la geometría real, marcha de una pata por vez, acciones (levant
 | 4 | Hecha | 108 py + 2 node | f1ef3c0 |
 | 5 | Hecha | 118 py + 2 node | 935b64b |
 | 6 | Hecha | 135 py + 2 node | cabda9f |
-| 7 | Hecha | 141 py + 3 node | ver git log |
+| 7 | Hecha | 141 py + 3 node | 552ebf0 + 5d74ab4 |
+| 8 | Pendiente (operador) | ver PRUEBAS_FISICAS.md | — |
 
 ## Fase 1 — Cinemática y simulador
 
@@ -127,3 +128,35 @@ Cinemática con la geometría real, marcha de una pata por vez, acciones (levant
 - Documentación: `docs/movimiento.md` (uso, configuración, límites, fallos), `docs/kinematics.md`, `docs/gestures.md`, `docs/autonomy.md`, `docs/api.md` y README actualizados.
 - Corrección de seguridad posterior: el primer pulso de cada grupo comanda **90° de servo (1500 µs)**, la última referencia usada en el banco, en lugar de la postura de piso (fémur ~132°, tibia ~95°). Tras activar todo, la postura queda INTERMEDIA: sobre el soporte «Agacharse» lleva las patas a la postura de piso por una trayectoria validada; en el piso, «Levantarse».
 - Con los límites actuales del banco (50–120° de servo) y fémur de signo +1, levantarse desde el piso **no cabe** (fémur ~132°): hay que aprobar los límites nuevos del fémur y la tibia. Con signo −1 sí cabe (margen 0,9° con cadera a 40 mm). Caminar de pie cabe en todos los casos.
+
+## Informe final (§10)
+
+### Implementado
+Máquina de estados única a 50 Hz con watchdog; cinemática del §3; marcha de una pata por vez en 8 direcciones, giro, subir/bajar, bailar, saludar, desplazar peso, levantar pata, levantarse y agacharse; STOP con apoyo y EMERGENCIA con corte; lease exclusivo, latidos de 500 ms; batería CTRL/LOAD con umbrales; inclinación; ultrasónico con mediana; obstáculos con exploración; seguimiento de persona; siete gestos; modo físico bloqueado con activación escalonada; calibración web; watchdog externo opcional; páginas Movimiento y Calibración, barra fija STOP/EMERGENCIA y nuevo estilo cómic.
+
+### Resultado real de las pruebas
+141 pruebas Python y 3 Node aprobadas (todas con buses y sensores simulados; una barrera impide abrir I²C real). Mediciones de visión con la cámara CSI real. **Ninguna prueba física**: no se envió PWM ni se movió ningún servo.
+
+### FPS antes y después (Pi 4, cámara real)
+| | Antes | Después |
+|---|---|---|
+| Perfil por defecto (ECO) | 0,7 inferencias/s (tope) | sin cambio (ECO sigue por defecto) |
+| Personas + manos, camino del servidor | 4,86 FPS media (mín. 4,56) | 5,05 FPS media (mín. 4,67), manos 5,0 |
+| Solo personas | ~6,4 FPS (perfilado) | 6,21 FPS media (mín. 6,0) |
+
+### Solo simulado
+Toda la marcha, las acciones, el seguimiento, los gestos, la evasión y la cabeza. La salida física (MultiServoDriver, PhysicalOutput, PhysicalSensors) solo se ejercitó con buses falsos.
+
+### No pude hacer
+Pruebas físicas (son tuyas); seguimiento y gestos con una persona y manos reales (no había nadie frente a la cámara); revisión visual del panel (no hay navegador gráfico en la Pi); modelo int8 (requiere instalar `onnx`); corrección del giro con el giroscopio (no se estima yaw); confirmar la altura de la cadera en el piso, la FOV real de la cámara y el centro de masa.
+
+### Contradicciones encontradas
+Las 10 de la fase 0, más: el primer pulso a postura de piso implicaba un salto grande (ahora 90° de servo); con límites actuales y fémur +1 no cabe levantarse; con 640×480 una persona entera no cabe a < 2,2 m (la parada a 1 m depende del ultrasónico/ancho); la temperatura alcanza 75 °C con carga sostenida y el worker reduce la IA, lo que detiene el seguimiento; el checklist del banco pide 4,8–6,0 V en la salida del servo, mientras el plan describe LOAD a 7–8,4 V (el banco no se modificó).
+
+### Cómo iniciar
+El servidor actual (PID 1368) corre en una terminal con el código anterior; el navegador ya recibe el frontend nuevo, así que la página Movimiento no funcionará hasta reiniciar. En esa terminal: Ctrl+C y luego
+`cd /home/pinkupi/hexapod && .venv/bin/python -m uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port 8000 --workers 1 --timeout-graceful-shutdown 5`.
+**El reinicio no mueve servos**: el arranque no abre I²C ni escribe PWM, arranca DESARMADO y en SIMULACIÓN; el cierre no corta ni cambia señales. Hoy el banco informa `output_may_hold = false`. Si algún canal tuviera señal retenida, seguiría igual, sin moverse.
+
+### Cómo volver a la versión anterior
+`git switch main` vuelve al último commit de main (3e7eb81), **sin** tu trabajo que estaba sin guardar; ese trabajo está en el commit base 349e456 de esta rama. Para el estado exacto previo al plan: `git switch -c antes-del-plan 349e456`. Para olvidar la configuración de movimiento: borrar `config/local.motion.json` (ignorado por Git). Reinicia el servidor después de cambiar de rama.
