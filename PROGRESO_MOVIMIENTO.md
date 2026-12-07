@@ -37,3 +37,12 @@ Cinemática con la geometría real, marcha de una pata por vez, acciones (levant
 | Fase | Estado | Pruebas | Commit |
 |---|---|---|---|
 | 0 | Hecha | 66 py + 1 node (base) | 349e456 |
+| 1 | Hecha | 84 py (18 nuevas) | ver git log |
+
+## Fase 1 — Cinemática y simulador
+
+- `motion/config.py`: configuración persistente con valores seguros (signos sin calibrar, tibias sin confirmar, ADC sin verificar). Toma del Servo Test Center el pulso a 90°, µs/° y límites, **nunca el signo**. `effective_limits`: en simulación límites propuestos (coxa 65–115, fémur 80–135, tibia 35–100); en físico los actuales del banco (50–120° de servo y 1000–2000 µs) hasta aprobar los nuevos por articulación.
+- `motion/kinematics.py`: IK/FK del §3 y marco X cabeza / Y izquierda / Z arriba. Rechaza la postura completa si un punto es inalcanzable o un ángulo sale de límites.
+- `motion/output.py`: salida simulada (sin hardware) y clase física que solo escribe tras activación por grupo.
+- Pruebas: los cuatro casos del plan (113 → 90/90/90 y 90/104/67; recomendado → tibia 69,2°; actual → 26°), ida y vuelta FK/IK, marco izquierda/derecha, inalcanzables, rechazo sin recorte, mapeo de canales, límites físicos y persistencia.
+- Simulación usa PHI_TIBIA = 110,8 (montaje recomendado) porque los límites propuestos corresponden a ese montaje.
