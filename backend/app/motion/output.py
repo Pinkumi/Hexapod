@@ -115,6 +115,14 @@ class PhysicalOutput:
             self.enabled.clear()
             self.cut = True
 
+    def emergency_cut(self):
+        """Corte sin esperar al lock del driver (watchdog interno)."""
+        try:
+            self.driver.emergency_cut()
+        finally:
+            self.enabled.clear()
+            self.cut = True
+
     def close(self):
         try:
             if self.enabled:

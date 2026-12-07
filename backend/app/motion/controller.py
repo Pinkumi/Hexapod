@@ -18,10 +18,10 @@ import time
 from .config import (ALL_JOINTS, HEAD_JOINTS, LEG_JOINTS, ConfigStore, effective_limits, physical_blockers)
 from .executor import Executor
 from .kinematics import Kinematics, MotionRejected
-from .output import SimulatedOutput
+from .output import PhysicalOutput, SimulatedOutput
 from .planner import DIRECTIONS, FRONT_LEGS, Planner
 from .safety import BatteryGuard, UltrasonicFilter, tilt_exceeded
-from .sensors import SimulatedSensors
+from .sensors import PhysicalSensors, SimulatedSensors
 
 
 class State(StrEnum):
@@ -93,6 +93,8 @@ class MotionController:
         self.heartbeat = None       # escritor de latido para el watchdog externo (fase 4)
         self._pending_sit = False
         self._jobs = {}
+        self._last_connection_check = 0.0
+        self.sensor_factory = None  # (bus, config) -> sensores físicos; lo fija la API
 
     # --- utilidades -------------------------------------------------------
     @property
@@ -108,6 +110,7 @@ class MotionController:
     def _initial_feet(self):
         try:
             _, radius, *_ = self.planner.stand_up_options()
+            self.posture = 'PISO'
             return self.planner.floor_feet(radius)
         except MotionRejected as exc:
             self.notice = f'Levantarse no cabe en los límites: {exc}'
@@ -151,7 +154,7 @@ class MotionController:
             raise ValueError('Servo Test Center activo: deshabilita y cierra la prueba individual')
         if self.emergency or self.state == State.BLOQUEADO:
             raise ValueError(f'Bloqueado: {self.block_reason}. Rearma primero')
-        if self.physical and not self.output.legs_active():
+        if self.physical and not set(ALL_JOINTS) <= self.output.enabled:
             raise ValueError('Modo físico: activa las seis patas y la cabeza (escalonado) antes de armar')
         self.armed = True
         self.state = State.INACTIVO
@@ -240,12 +243,102 @@ class MotionController:
             raise ValueError('La inclinación sigue por encima del límite')
         if self.physical and self.emergency:
             self.notice = 'Servos cortados: vuelve a activar cada pata con el robot sobre soporte'
+            self._floor_pose()
         self.emergency = False
         self.fault = None
         self.block_reason = None
         self.armed = False
         self.state = State.DESARMADO
         self.log('Rearme: queda DESARMADO')
+
+    # --- modo físico -----------------------------------------------------------
+    def _floor_pose(self):
+        """Postura que se comandará en la activación: apoyo en el piso (o en el aire sobre soporte)."""
+        _, radius, *_ = self.planner.stand_up_options()
+        self.feet = self.planner.floor_feet(radius)
+        self.angles = self.planner.angles(self.feet)
+        self.posture, self.body_dz = 'PISO', 0.0
+        self.head = {'head_pan': 90.0, 'head_tilt': 90.0}
+        for name, value in self.head.items():
+            low, high = self.limits(name)
+            if not low <= value <= high:
+                raise MotionRejected(f'{name}: 90° fuera de los límites físicos {low:.0f}–{high:.0f}°')
+        self.head_target = dict(self.head)
+
+    def set_physical(self, enable, token, secured=False):
+        """Cambia SIMULACIÓN ↔ FÍSICO. Nunca envía pulsos: la activación es aparte y por grupo."""
+        self.check_owner(token)
+        if self.armed or self.moving:
+            raise ValueError('Desarma y espera a que termine el movimiento')
+        if enable == self.physical:
+            return
+        if enable:
+            blockers = physical_blockers(self.config)
+            if blockers:
+                raise ValueError('Modo físico bloqueado: ' + '; '.join(blockers))
+            if self.emergency or self.state == State.BLOQUEADO:
+                raise ValueError(f'Bloqueado: {self.block_reason}')
+            if self.external_blocker():
+                raise ValueError('Servo Test Center activo: deshabilita su canal primero')
+            if self.physical_factory is None:
+                raise ValueError('Salida física no disponible en este proceso')
+            output = self.physical_factory()          # sesión exclusiva + lectura de registros, sin PWM
+            previous = (self.physical, self.output, self.sensors)
+            try:
+                self.physical, self.output = True, output
+                self.sensors = self.sensor_factory(output.bus, self.config) if self.sensor_factory else \
+                    PhysicalSensors(output.bus, self.config)
+                self.rebuild()
+                self._floor_pose()
+            except Exception:
+                self.physical, self.output, self.sensors = previous
+                output.close()
+                self.rebuild()
+                raise
+            self.battery = BatteryGuard(self.config.battery)
+            self.notice = 'Modo FÍSICO: con el robot sobre soporte, activa cada pata y la cabeza (primer pulso).'
+            self.log('Modo FÍSICO seleccionado; ninguna salida activa todavía')
+        else:
+            if self.output.enabled and not secured:
+                raise ValueError('Confirma que el robot está apoyado o sujeto: se retirarán las señales')
+            self.output.close()
+            self.output = SimulatedOutput()
+            self.physical = False
+            self.sensors = self.sim_sensors
+            self.battery = BatteryGuard(self.config.battery)
+            self.rebuild()
+            self.feet = self._initial_feet()
+            self.angles = self.kin.inverse(self.feet)
+            self.notice = None
+            self.log('Modo SIMULACIÓN; señales físicas retiradas')
+
+    def activate_group(self, group, token, supported):
+        """Primer pulso escalonado: una pata (o la cabeza) por vez, con el robot sobre soporte."""
+        self.check_owner(token)
+        if not self.physical:
+            raise ValueError('Solo en modo FÍSICO')
+        if not supported:
+            raise ValueError('Confirma que el robot está sobre un soporte con las patas libres')
+        if self.armed or self.moving or self.emergency or self.state == State.BLOQUEADO:
+            raise ValueError('Activa con el robot desarmado, quieto y sin bloqueo')
+        ok, reason = self.battery.can_start(self.clock())
+        if not ok:
+            raise ValueError(reason)
+        if group == 'head':
+            names, values = list(HEAD_JOINTS), dict(self.head)
+        elif group in {f'leg{n}' for n in range(1, 7)}:
+            names = [f'{group}_{j}' for j in ('coxa', 'femur', 'tibia')]
+            values = {n: self.angles[n] for n in names}
+        else:
+            raise ValueError('Grupo desconocido')
+        if set(names) <= self.output.enabled:
+            raise ValueError('Ese grupo ya está activo')
+        for name, value in values.items():
+            low, high = self.limits(name)
+            if not low <= value <= high:
+                raise ValueError(f'{name}: {value:.1f}° fuera de límites físicos {low:.0f}–{high:.0f}°')
+        self.output.activate(names, values, self.config)
+        self.log(f'Primer pulso: {group} ({", ".join(f"{n} {values[n]:.1f}°" for n in names)})')
 
     # --- comprobaciones para iniciar movimiento -----------------------------
     def _require_can_move(self, need_standing=True):
@@ -530,6 +623,16 @@ class MotionController:
             self.heartbeat.beat(now, self.physical and not self.output.cut)
         if self.emergency:
             return
+        if self.physical and self.output.enabled and now - self._last_connection_check > .5:
+            self._last_connection_check = now
+            try:
+                self.output.driver.check_connection()
+            except Exception as exc:
+                self.executor.clear()
+                self.block(f'PCA9685: {exc}')
+                self.stop_reason = self.block_reason
+                self.log(self.block_reason)
+                return
         # Lease y señal de la web.
         if self.owner and now >= self.owner_expires:
             self.owner = None

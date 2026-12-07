@@ -424,6 +424,31 @@ pre:empty { display: none; }
 .leg-table td { font-family: var(--mono); background: #fff; }
 .leg-table td.near { background: var(--orange); color: #fff; font-weight: 700; }
 
+/* ---------- Calibración ---------- */
+.cal-grid { display: grid; gap: 24px; grid-template-columns: repeat(12, minmax(0, 1fr)); align-items: start; }
+.cal-physical { grid-column: span 6; }
+.cal-mounts { grid-column: span 6; }
+.cal-joints { grid-column: span 12; }
+.cal-battery { grid-column: span 7; }
+.cal-misc { grid-column: span 5; }
+.blocker-list { margin: 0 0 12px; padding: 0; list-style: none; display: grid; gap: 6px; }
+.blocker-list li { padding: 7px 10px 7px 34px; border: 2px solid var(--ink); border-radius: 3px; position: relative; font-weight: 700; font-size: .86rem; }
+.blocker-list li::before { position: absolute; left: 9px; top: 50%; transform: translateY(-50%); font: italic 800 1.1rem var(--display); }
+.blocker-list li.blocked { background: #ffe3e6; }
+.blocker-list li.blocked::before { content: "✗"; color: var(--red); }
+.blocker-list li.ok { background: #d9f7e5; }
+.blocker-list li.ok::before { content: "✓"; color: var(--green); }
+.activation-grid { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.cal-table { width: 100%; border-collapse: collapse; font-size: .84rem; }
+.cal-table th, .cal-table td { padding: 5px 6px; border-bottom: 2px dotted var(--line); text-align: left; vertical-align: middle; }
+.cal-table thead th { background: var(--ink); color: var(--yellow); font: italic 800 .95rem var(--display); text-transform: uppercase; border: 0; white-space: nowrap; }
+.cal-table input[type=number] { width: 74px; min-height: 34px; padding: 4px 6px; }
+.cal-table select { min-height: 34px; padding: 4px 6px; }
+.cal-table button { min-height: 34px; padding: 4px 10px; font-size: .9rem; }
+.cal-table .pair { display: flex; gap: 4px; }
+.cal-table tr.confirmed th { color: var(--green); }
+.cal-table tr.confirmed th::after { content: " ✓"; }
+
 /* ---------- STOP y EMERGENCIA siempre visibles ---------- */
 .safety-dock {
   position: fixed; right: 18px; bottom: 16px; z-index: 60; display: flex; align-items: center; gap: 12px;
@@ -452,6 +477,7 @@ pre:empty { display: none; }
 
 /* ---------- Adaptación ---------- */
 @media (max-width: 1100px) {
+  .cal-physical, .cal-mounts, .cal-battery, .cal-misc { grid-column: span 12; }
   .session-card, .actions-card, .telemetry-card, .params-card, .events-card { grid-column: span 6; }
   .drive-card, .legs-card, .sim-card { grid-column: span 12; grid-row: auto; }
 }
@@ -476,7 +502,7 @@ pre:empty { display: none; }
   .hero h1 { font-size: 3rem; }
   .screen { min-height: 230px; }
   .bench-grid, .vision-modules { grid-template-columns: minmax(0, 1fr); }
-  .mov-grid > .card { grid-column: span 12; }
+  .mov-grid > .card, .cal-grid > .card { grid-column: span 12; }
   .module + .module { border-left: 0; border-top: 3px solid var(--ink); }
   .page-heading { align-items: start; flex-wrap: wrap; gap: 8px; }
   .status-strip { grid-template-columns: 1fr; }

@@ -5,7 +5,7 @@ function setText(element, text) {
 }
 
 function showPage(focusHeading = true) {
-  const pages = {panel: 'Panel general', movimiento: 'Movimiento', servos: 'Banco de servos'};
+  const pages = {panel: 'Panel general', movimiento: 'Movimiento', calibracion: 'Calibración', servos: 'Banco de servos'};
   const aliases = {servoTestCenter: 'servos', simulador: 'movimiento'};
   const hash = aliases[location.hash.slice(1)] || location.hash.slice(1);
   const page = Object.hasOwn(pages, hash) ? hash : 'panel';

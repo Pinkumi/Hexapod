@@ -9,6 +9,8 @@ import math
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from ..robotics.drivers import ADS7830
+
 
 class SimObstacle(BaseModel):
     model_config = ConfigDict(extra='forbid', allow_inf_nan=False)
@@ -66,12 +68,12 @@ class PhysicalSensors:
     source = 'REAL'
 
     def __init__(self, bus, config, imu=None, ultrasonic=None):
-        from ..robotics.drivers import ADS7830
         self.bus, self.config = bus, config
-        self.adc = ADS7830(bus)
         self.imu = imu
         self.ultrasonic = ultrasonic
         self.errors = {}
+        self._batteries = None
+        self._battery_time = -1.0
 
     def _battery(self, spec):
         if spec is None or not self.config.battery.adc_verified:
@@ -82,14 +84,17 @@ class PhysicalSensors:
         return reading['voltage'] + spec.offset_v, True
 
     def read(self, now, head_direction_deg, moving=False):
-        batteries = {}
-        for name in ('ctrl', 'load'):
-            try:
-                batteries[name] = self._battery(getattr(self.config.battery, name))
-                self.errors.pop(name, None)
-            except (OSError, ValueError) as exc:
-                batteries[name] = (None, False)
-                self.errors[name] = str(exc)
+        if now - self._battery_time >= .1:  # ADC a 10 Hz: reduce tráfico I²C
+            batteries = {}
+            for name in ('ctrl', 'load'):
+                try:
+                    batteries[name] = self._battery(getattr(self.config.battery, name))
+                    self.errors.pop(name, None)
+                except (OSError, ValueError) as exc:
+                    batteries[name] = (None, False)
+                    self.errors[name] = str(exc)
+            self._batteries, self._battery_time = batteries, now
+        batteries = self._batteries
         imu = dict(available=False, roll=None, pitch=None, timestamp=now)
         if self.imu is not None:
             try:

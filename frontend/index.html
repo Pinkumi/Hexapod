@@ -10,6 +10,7 @@
   <script defer src="/static/js/shell.js"></script>
   <script defer src="/static/js/dashboard.js"></script>
   <script defer src="/static/js/motion.js"></script>
+  <script defer src="/static/js/calibration.js"></script>
   <script defer src="/static/js/servo-tests.js"></script>
 </head>
 <body>
@@ -23,6 +24,7 @@
       <nav aria-label="Navegación principal">
         <a href="#panel" data-page="panel" aria-current="page"><svg class="ico" aria-hidden="true" focusable="false"><use href="/static/assets/icons.svg#panel"></use></svg> Panel general</a>
         <a href="#movimiento" data-page="movimiento"><svg class="ico" aria-hidden="true" focusable="false"><use href="/static/assets/icons.svg#gamepad"></use></svg> Movimiento</a>
+        <a href="#calibracion" data-page="calibracion"><svg class="ico" aria-hidden="true" focusable="false"><use href="/static/assets/icons.svg#sliders"></use></svg> Calibración</a>
         <a href="#servos" data-page="servos"><svg class="ico" aria-hidden="true" focusable="false"><use href="/static/assets/icons.svg#servo"></use></svg> Servos</a>
       </nav>
       <span class="connection" data-link="waiting"><svg class="ico" aria-hidden="true" focusable="false"><use href="/static/assets/icons.svg#signal"></use></svg> <span id="connection" role="status">Conectando…</span></span>
@@ -131,6 +133,60 @@
       </article>
     </section>
 
+    <section id="calibracion" class="view" aria-labelledby="calTitle" hidden>
+      <header class="page-heading"><div><p class="kicker"><span class="ink-dash blue"></span> Preparación física</p><h1 id="calTitle" tabindex="-1">Calibración</h1></div><div class="heading-tag"><svg class="ico" aria-hidden="true" focusable="false"><use href="/static/assets/icons.svg#lock"></use></svg> Físico bloqueado hasta completar</div></header>
+      <p id="calError" class="feedback" role="alert"></p>
+      <div class="cal-grid">
+        <article class="card pad cal-physical">
+          <div class="section-title"><span class="icon-block red"><svg class="ico" aria-hidden="true" focusable="false"><use href="/static/assets/icons.svg#bolt"></use></svg></span><h2>Modo físico</h2></div>
+          <ul id="calBlockers" class="blocker-list"></ul>
+          <label class="stacked">Clave local (la misma del banco de servos)<input id="calKey" type="password" autocomplete="off" spellcheck="false"></label>
+          <div class="row"><button class="primary" onclick="setPhysical(true)"><svg class="ico" aria-hidden="true" focusable="false"><use href="/static/assets/icons.svg#bolt"></use></svg> Cambiar a FÍSICO</button><label><input id="calSecured" type="checkbox"> Robot apoyado o sujeto</label><button onclick="setPhysical(false)">Volver a SIMULACIÓN</button></div>
+          <fieldset><legend>Primer pulso escalonado</legend>
+            <label class="checkline"><input id="calSupported" type="checkbox"> El robot está sobre un soporte con las patas libres y tengo el corte LOAD a mano</label>
+            <div class="activation-grid" id="calGroups"></div>
+            <p class="muted small-print">Cada botón envía el primer pulso de una pata (o de la cabeza) a la postura de piso. Puede haber un salto: los servos no informan su posición.</p>
+          </fieldset>
+        </article>
+        <article class="card pad cal-mounts">
+          <div class="section-title"><span class="icon-block yellow"><svg class="ico" aria-hidden="true" focusable="false"><use href="/static/assets/icons.svg#servo"></use></svg></span><h2>Montaje de tibias</h2></div>
+          <p class="muted">Actual (154): de pie la tibia queda en ~26° y al caminar cerca de 0°. Recomendado: brazo del servo girado 3 dientes hacia el piso (~110,8). Confirma cada pata solo después de montarla.</p>
+          <div class="table-wrap"><table class="cal-table"><thead><tr><th>Pata</th><th>Montaje</th><th>PHI medido</th><th>Confirmado</th><th></th></tr></thead><tbody id="calMounts"></tbody></table></div>
+        </article>
+        <article class="card pad cal-joints">
+          <div class="section-title"><span class="icon-block blue"><svg class="ico" aria-hidden="true" focusable="false"><use href="/static/assets/icons.svg#sliders"></use></svg></span><h2>Articulaciones</h2></div>
+          <details class="fold"><summary>Cómo saber el signo</summary><p>Con el robot sobre soporte, en el banco de servos mueve el canal un paso positivo. Signo +1 si el ángulo geométrico aumenta: la coxa gira hacia adelante en sentido antihorario visto desde arriba, el fémur sube, la tibia se abre hacia afuera, el pan mira a la izquierda del robot y el tilt mira hacia arriba. Si ocurre lo contrario, −1. Ajusta el trim para que 90° geométricos coincidan con la referencia.</p></details>
+          <div class="table-wrap"><table class="cal-table joints"><thead><tr><th>Articulación</th><th>Signo</th><th>Trim °</th><th>µs/°</th><th>µs a 90°</th><th>Límites actuales</th><th>Nuevos mín–máx</th><th>Aprobar nuevos</th><th>Confirmar</th><th></th></tr></thead><tbody id="calJoints"></tbody></table></div>
+        </article>
+        <article class="card pad cal-battery">
+          <div class="section-title"><span class="icon-block violet"><svg class="ico" aria-hidden="true" focusable="false"><use href="/static/assets/icons.svg#pulse"></use></svg></span><h2>Baterías (ADC)</h2></div>
+          <p class="muted">ADS7830 en 0x48, entradas 0 y 4. Comprueba con un multímetro qué entrada es CTRL y cuál LOAD y el fondo de escala del divisor.</p>
+          <div class="fields">
+            <label>CTRL canal<input id="adcCtrlCh" type="number" min="0" max="7" value="0"></label>
+            <label>CTRL fondo (V)<input id="adcCtrlScale" type="number" step=".01" min="1" max="30"></label>
+            <label>CTRL offset (V)<input id="adcCtrlOff" type="number" step=".01" value="0"></label>
+            <label>LOAD canal<input id="adcLoadCh" type="number" min="0" max="7" value="4"></label>
+            <label>LOAD fondo (V)<input id="adcLoadScale" type="number" step=".01" min="1" max="30"></label>
+            <label>LOAD offset (V)<input id="adcLoadOff" type="number" step=".01" value="0"></label>
+            <label>Aviso (V)<input id="batWarn" type="number" step=".05"></label>
+            <label>Crítico (V)<input id="batCritical" type="number" step=".05"></label>
+            <label>Rearme (V)<input id="batRearm" type="number" step=".05"></label>
+          </div>
+          <label class="checkline"><input id="adcVerified" type="checkbox"> Verifiqué con multímetro canales, divisor y voltajes</label>
+          <button onclick="saveBattery()">Guardar baterías</button>
+        </article>
+        <article class="card pad cal-misc">
+          <div class="section-title"><span class="icon-block yellow"><svg class="ico" aria-hidden="true" focusable="false"><use href="/static/assets/icons.svg#chip"></use></svg></span><h2>Otros datos</h2></div>
+          <div class="fields"><label>Altura de la cadera con el cuerpo en el piso (mm)<input id="calFloor" type="number" min="10" max="100"></label></div>
+          <div class="checks single">
+            <label><input id="calEcho" type="checkbox"> Echo del ultrasónico limitado a 3,3 V (verificado)</label>
+            <label><input id="calImu" type="checkbox"> IMU calibrada (nivelada e inmóvil)</label>
+          </div>
+          <button onclick="saveMisc()">Guardar</button>
+          <p id="calStandInfo" class="muted small-print"></p>
+        </article>
+      </div>
+    </section>
     <section id="servos" class="view" aria-labelledby="servosTitle" hidden>
       <header class="page-heading"><div><p class="kicker"><span class="ink-dash red"></span> Hardware real</p><h1 id="servosTitle" tabindex="-1">Banco de servos</h1></div><div class="heading-tag"><svg class="ico" aria-hidden="true" focusable="false"><use href="/static/assets/icons.svg#servo"></use></svg> Un canal a la vez</div></header>
       <div id="servoTestCenter">

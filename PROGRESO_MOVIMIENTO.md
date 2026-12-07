@@ -39,7 +39,8 @@ Cinemática con la geometría real, marcha de una pata por vez, acciones (levant
 | 0 | Hecha | 66 py + 1 node (base) | 349e456 |
 | 1 | Hecha | 84 py (18 nuevas) | 85e7bc4 |
 | 2 | Hecha | 103 py (19 nuevas) | 7dfb385 |
-| 3 | Hecha | 101 py + 2 node (se retiraron 22 pruebas del controlador antiguo) | ver git log |
+| 3 | Hecha | 101 py + 2 node (se retiraron 22 pruebas del controlador antiguo) | 0524373 |
+| 4 | Hecha | 108 py + 2 node | ver git log |
 
 ## Fase 1 — Cinemática y simulador
 
@@ -70,3 +71,14 @@ Cinemática con la geometría real, marcha de una pata por vez, acciones (levant
 - Web: página **Movimiento** (sustituye a «Simulador»): sesión, modo, D-pad de 8 direcciones (toque = un paso, mantener = continuo), giro con grados, subir/bajar, acciones, telemetría (CTRL/LOAD, mínimo de LOAD, distancia, inclinación, FPS, antigüedad, gesto), vista de patas con avisos de límite y sensores simulados. Barra fija de STOP/EMERGENCIA en todas las páginas. Panel general reorganizado (cámara a la izquierda ocupando la altura; banner recortado a la derecha arriba) y estilo cómic más llamativo.
 - Pruebas: desconexión (500 ms), lease caducado, dos clientes, batería baja (aviso, caída breve filtrada, crítica sostenida, agacharse, rearme), CTRL baja, mínimo de LOAD, lecturas inválidas, ultrasónico inválido/obstáculo, inclinación, IMU ausente, emergencia, STOP a mitad de paso, API y WebSocket. Node: toque/mantener/soltar/STOP sin lease.
 - Nota: el servidor en marcha (PID 1368) sigue con el backend anterior; el navegador ya recibe el frontend nuevo desde disco, así que la página Movimiento no funcionará hasta reiniciar el servicio (ver informe final). No lo reinicié.
+
+## Fase 4 — Calibración y preparación física (solo software)
+
+- `commissioning/pca.py` sigue siendo el **único módulo que escribe PCA9685**: se agregó `MultiServoDriver` junto al `SingleServoDriver` del banco, con la misma inspección de registros. Ambos funcionan sobre `HardwareSession`, cuyo flock (`config/local.servo-i2c.lock`) impide dos dueños del bus. Además: el banco no prepara mientras el movimiento esté armado, en emergencia o en modo físico, y el movimiento no arma ni pasa a físico si el banco tiene un canal activo.
+- Un chip solo se inicializa si todos sus canales están en FULL_OFF (no sobrescribe PWM desconocido). Solo se reescriben canales que cambian. EMERGENCIA: FULL_OFF colectivo en 0x40 y 0x41.
+- Modo físico: requiere clave local del banco + lease + robot desarmado + **sin bloqueos**: seis tibias confirmadas con PHI ≤ 125°, 20 articulaciones con signo y trim confirmados y ADC CTRL/LOAD verificado con multímetro. Cambiar de modo no envía pulsos. Después, **primer pulso escalonado** por grupo (pata 1…6 y cabeza) con confirmación de soporte; armar exige los 20 activos. El modo físico no se guarda: tras reiniciar vuelve a SIMULACIÓN.
+- En físico rigen los límites actuales del banco (50–120° de servo, 1000–2000 µs) convertidos con signo/trim, hasta que se aprueben los nuevos por articulación desde la web.
+- Página **Calibración**: estado de bloqueos, signos, trims, µs/°, µs a 90°, límites nuevos y su aprobación, confirmación por articulación, montaje de cada tibia, ADC CTRL/LOAD con umbrales, altura de cadera en el piso, Echo a 3,3 V e IMU calibrada. Cambiar signo/trim/µs exige reconfirmar; cambiar límites anula la aprobación. Solo se edita en SIMULACIÓN, desarmado y quieto.
+- **Watchdog**: interno (ciclo > 500 ms → emergencia y corte sin esperar al lock) y externo opcional `scripts/motion_watchdog.py` con latido en `config/local.motion-heartbeat.json`; unidad `deploy/hexavision-watchdog.service` **no instalada**.
+- Qué ocurre si falla: *visión* → el seguimiento se detiene (fase 5), la marcha manual sigue; *web* → sin latido 500 ms STOP, lease 2 s STOP; *controlador bloqueado* → watchdog interno corta servos; *proceso muerto* → el PCA conserva el último pulso: el robot queda en postura con servos alimentados; el watchdog externo (si se instala) corta PWM y el robot cae; sin él, cortar LOAD.
+- Pruebas con buses falsos: chips silenciosos/PWM desconocido, activación, escritura solo de cambios, signo/trim/límite de pulso, bloqueo hasta calibrar, activación escalonada y levantarse en físico simulado, emergencia y corte, batería con ADC verificado, latido y watchdog externo, API de calibración y modo físico (403 sin clave, 409 con bloqueos). Una barrera común impide abrir `HardwareSession` real en todas las pruebas.

@@ -15,6 +15,8 @@ def isolate_physical_servo_runtime(tmp_path,monkeypatch):
     def forbidden(*args,**kwargs):
         raise AssertionError('Las pruebas automatizadas no pueden abrir I²C real')
     monkeypatch.setattr(module,'HardwareSession',forbidden)
+    from app.commissioning import pca
+    monkeypatch.setattr(pca,'HardwareSession',forbidden)
     service=module.ServoTestManager(tmp_path/'physical-tests',session_factory=forbidden)
     monkeypatch.setattr(api,'manager',service)
     yield
