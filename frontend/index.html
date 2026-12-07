@@ -6,12 +6,13 @@
   <meta name="theme-color" content="#161925">
   <title>Panel general · HexaVision</title>
   <link rel="icon" href="/static/assets/arana.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/static/css/control.css?v=202612070215">
-  <script defer src="/static/js/shell.js?v=202612070215"></script>
-  <script defer src="/static/js/dashboard.js?v=202612070215"></script>
-  <script defer src="/static/js/motion.js?v=202612070215"></script>
-  <script defer src="/static/js/calibration.js?v=202612070215"></script>
-  <script defer src="/static/js/servo-tests.js?v=202612070215"></script>
+  <link rel="stylesheet" href="/static/css/control.css?v=202612070300">
+  <script defer src="/static/js/shell.js?v=202612070300"></script>
+  <script defer src="/static/js/dashboard.js?v=202612070300"></script>
+  <script defer src="/static/js/motion.js?v=202612070300"></script>
+  <script defer src="/static/js/calibration.js?v=202612070300"></script>
+  <script defer src="/static/js/gamepad.js?v=202612070300"></script>
+  <script defer src="/static/js/servo-tests.js?v=202612070300"></script>
 </head>
 <body>
   <a class="skip" href="#contenido">Saltar al contenido</a>
@@ -331,6 +332,18 @@
               </div>
               <div class="row tight"><button onclick="motionAction('subir')">▲ Subir</button><button onclick="motionAction('bajar')">▼ Bajar</button></div>
             </div>
+          </div>
+          <div class="pad-box">
+            <label class="checkline"><input id="padEnabled" type="checkbox"> Usar control tipo PlayStation conectado a esta computadora</label>
+            <p id="padStatus" class="pad-status" data-state="off" role="status">Control no detectado</p>
+            <details class="fold"><summary>Botones del control</summary>
+              <ul class="pad-map">
+                <li><b>Stick izquierdo</b> 8 direcciones: toque = un paso, mantener = continuo. Para cambiar de dirección, vuelve al centro.</li>
+                <li><b>L1 / R1</b> girar izquierda / derecha (grados del panel) · <b>Cruceta ↑ / ↓</b> subir / bajar</li>
+                <li><b>△</b> levantarse · <b>□</b> agacharse · <b>OPTIONS</b> saludar</li>
+                <li><b>○</b> STOP · <b>L2 + R2 a fondo juntos</b> EMERGENCIA (funcionan aunque «Usar control» esté apagado)</li>
+              </ul>
+            </details>
           </div>
           <p class="hint muted">Un toque = un paso. Mantener = continuo hasta soltar. Teclado: W A S D, Q E Z C diagonales, espacio = STOP. <span class="unseen-key">Ojo tachado</span> = zona no vista: solo pasos cortos.</p>
         </article>

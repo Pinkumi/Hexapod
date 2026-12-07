@@ -427,6 +427,14 @@ pre:empty { display: none; }
 .leg-table td { font-family: var(--mono); background: #fff; }
 .leg-table td.near { background: var(--orange); color: #fff; font-weight: 700; }
 
+.pad-box { margin-top: 16px; padding: 10px 14px; border: 2.5px dashed var(--ink); border-radius: 4px; background: #fff; }
+.pad-box .checkline { margin: 0 0 6px; font-weight: 700; }
+.pad-status { margin: 0; font-size: .84rem; font-weight: 700; }
+.pad-status::before { content: "●"; margin-right: 6px; color: #9a9a9a; }
+.pad-status[data-state=on]::before { color: var(--green); }
+.pad-status[data-state=idle]::before { color: var(--orange); }
+.pad-map { margin: 0; padding-left: 18px; font-size: .84rem; display: grid; gap: 4px; }
+
 /* ---------- Calibración ---------- */
 .cal-grid { display: grid; gap: 24px; grid-template-columns: repeat(12, minmax(0, 1fr)); align-items: start; }
 .cal-physical { grid-column: span 6; }
