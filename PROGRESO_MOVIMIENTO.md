@@ -37,7 +37,8 @@ Cinemática con la geometría real, marcha de una pata por vez, acciones (levant
 | Fase | Estado | Pruebas | Commit |
 |---|---|---|---|
 | 0 | Hecha | 66 py + 1 node (base) | 349e456 |
-| 1 | Hecha | 84 py (18 nuevas) | ver git log |
+| 1 | Hecha | 84 py (18 nuevas) | 85e7bc4 |
+| 2 | Hecha | 103 py (19 nuevas) | ver git log |
 
 ## Fase 1 — Cinemática y simulador
 
@@ -46,3 +47,13 @@ Cinemática con la geometría real, marcha de una pata por vez, acciones (levant
 - `motion/output.py`: salida simulada (sin hardware) y clase física que solo escribe tras activación por grupo.
 - Pruebas: los cuatro casos del plan (113 → 90/90/90 y 90/104/67; recomendado → tibia 69,2°; actual → 26°), ida y vuelta FK/IK, marco izquierda/derecha, inalcanzables, rechazo sin recorte, mapeo de canales, límites físicos y persistencia.
 - Simulación usa PHI_TIBIA = 110,8 (montaje recomendado) porque los límites propuestos corresponden a ese montaje.
+
+## Fase 2 — Marcha y acciones en simulación
+
+- `motion/planner.py`: marcha de **una pata por vez** (orden 6-5-4-1-2-3, inverso hacia atrás). Cada ciclo son seis segmentos: vuela una pata con arco (sube, se traslada, apoya) mientras el cuerpo avanza 1/6 con cinco apoyadas. Si el margen del centro de masa con una pata levantada baja de 30 mm, primero desplaza el cuerpo. Trípode: no existe en el código y la configuración no permite activarlo.
+- Tiempo de cada segmento proporcional al recorrido articular, con perfil trapezoidal de rampas cosenoidales (velocidad y aceleración nulas en los extremos) y verificación fina: ninguna articulación supera la velocidad pedida (prueba a 50 Hz: ≤ límite + 8 % de discretización).
+- Acciones: paso en 8 direcciones, giro de N grados (ciclos ≤ 5°, máx. 10°), subir/bajar (±15 mm), bailar, saludar (pata 3 o 4, coxa ±12° 2–3 veces), desplazar peso, levantar una pata, recentrar, levantarse y agacharse.
+- `motion/executor.py`: STOP termina de apoyar la pata en vuelo; en el saludo planifica un aterrizaje directo validado y, si no cabe, sigue el plan solo hasta apoyar.
+- Duraciones simuladas (velocidad por defecto 0,5 → 15°/s): ciclo de 20 mm ≈ 34 s; a 30°/s ≈ 14 s. Giro de 10° ≈ 68 s. Saludo ≈ 18 s. Es lento por los 30°/s y los 25 mm de altura de paso del plan.
+- Con el cuerpo 15 mm más bajo, la pata levantada 25 mm deja el fémur en 136,5° (>135°): el planificador elige otra trayectoria válida con menos altura (15 mm) y lo informa; nunca recorta un ángulo.
+- **Levantarse desde el piso**: depende de la altura de la cadera con el cuerpo apoyado, que no conozco (configurable, `floor_hip_height_mm`, supuesto 40 mm). Con 40 mm y montaje recomendado cabe con apoyo a 208 mm y trayectoria recta, pero el margen a los límites es de solo 1,0°. Con 25–30 mm **no cabe** (tibia > 100°). Con 50/60/80 mm cabe con 4,2/6,7/12,6° de margen. Con el montaje actual (PHI 154) no cabe ni de pie ni caminando. Hay que medir esa altura en el robot.

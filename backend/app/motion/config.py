@@ -104,7 +104,7 @@ class JointCalibration(Strict):
 class MotionParams(Strict):
     max_speed_dps: float = Field(default=30, gt=0, le=30)
     max_accel_dps2: float = Field(default=120, gt=0, le=240)
-    speed_factor: float = Field(default=.4, ge=.1, le=1)
+    speed_factor: float = Field(default=.5, ge=.1, le=1)
     step_mm: float = Field(default=20, ge=5, le=30)
     unseen_step_mm: float = Field(default=10, ge=2, le=15)
     lift_mm: float = Field(default=25, ge=10, le=40)
