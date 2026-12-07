@@ -41,7 +41,8 @@ Cinemática con la geometría real, marcha de una pata por vez, acciones (levant
 | 2 | Hecha | 103 py (19 nuevas) | 7dfb385 |
 | 3 | Hecha | 101 py + 2 node (se retiraron 22 pruebas del controlador antiguo) | 0524373 |
 | 4 | Hecha | 108 py + 2 node | f1ef3c0 |
-| 5 | Hecha | 118 py + 2 node | ver git log |
+| 5 | Hecha | 118 py + 2 node | 935b64b |
+| 6 | Hecha | 135 py + 2 node | ver git log |
 
 ## Fase 1 — Cinemática y simulador
 
@@ -106,3 +107,13 @@ Cinemática con la geometría real, marcha de una pata por vez, acciones (levant
 - Hallazgo: con 640×480 y focal ~634 px una persona entera de 1,7 m no cabe en la imagen a menos de ~2,2 m; en la práctica la parada a 1 m dependerá del ultrasónico o de la estimación por ancho.
 - Corrida con cámara real: **no había ninguna persona frente a la cámara**, así que el seguimiento con una persona real queda pendiente (lo prueban las pruebas automáticas con detecciones sintéticas).
 - Web: tarjeta «Seguir persona» (seguir, dejar, reanudar, girar cuerpo, distancias, calibración). El botón cambia la IA a SEGUIMIENTO si hace falta.
+
+## Fase 6 — Gestos (simulación)
+
+- `motion/gestures.py`: clasificación geométrica sobre los 21 puntos (no hay clasificador de MediaPipe incluido): ✋ palma, 👌 OK, ✌️ victoria, 👉/👈 índice horizontal, 👇/☝️ índice vertical. Confianza mínima 0,8.
+- Filtro: ✋ 300 ms, el resto 600 ms, con ≥ 2 fotogramas nuevos (el mismo fotograma no cuenta dos veces). Se ejecuta una vez; para otro gesto hay que retirar la mano 1,5 s.
+- Acciones según estado: ✋ siguiendo → PAUSADO_PALMA; 👌 en pausa con la persona visible → reanuda; ✌️ siguiendo/pausa/inactivo → detener, saludar, INACTIVO; 👉/👈 en INACTIVO → un paso lateral (zona no vista: paso corto); 👇/☝️ en INACTIVO → bajar/subir 5 mm. Siguiendo o en pausa solo cuentan las manos de la persona fijada (muñeca y centro dentro de su caja); mano sin asociar → solo ✋. Los gestos exigen robot armado y un cliente web con lease vigente. La planificación de un gesto corre en segundo plano para no frenar el ciclo de 50 Hz.
+- **Espejo**: la imagen no está en espejo (Picamera2 sin volteo, rotación 0, el panel no voltea). Un dedo hacia la derecha de la imagen mueve al robot a su derecha; si la persona, de frente, apunta a su derecha, el robot va a su izquierda, como pide el plan. Nota: la etiqueta Left/Right de MediaPipe supone imagen en espejo; no se usa para la dirección.
+- Botón de manos existente: apagado = el hilo de manos no corre (sin cálculo); el motor de gestos queda inactivo.
+- Web: etiqueta del gesto sobre la mano en el vídeo, progreso de confirmación y resultado en Movimiento y en la telemetría.
+- Pruebas con puntos sintéticos para cada gesto, baja confianza, dirección sin espejo, filtro temporal y rearme, asociación de manos y acciones en el controlador. Los gestos con manos reales **no** se probaron (no había nadie frente a la cámara).

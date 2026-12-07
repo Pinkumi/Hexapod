@@ -183,6 +183,7 @@ window.addEventListener('blur',()=>{if(latestVision)clearDetections();});
 document.addEventListener('DOMContentLoaded', () => { action(refresh); connect(); });
 
 let latestHands=null, handsReceived=0;
+const GESTURE_NAMES={PALMA:'✋ Palma',OK:'👌 OK',VICTORIA:'✌️ Victoria',DERECHA:'👉 Derecha',IZQUIERDA:'👈 Izquierda',ABAJO:'👇 Abajo',ARRIBA:'☝️ Arriba'};
 const handEdges=[[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[0,17],[17,18],[18,19],[19,20]];
 function toggleHands(){action(async()=>updateHands(await request(latestHands?.enabled?'/api/hands/stop':'/api/hands/start',{})));}
 let handsDrawn = false;
@@ -198,7 +199,7 @@ function updateHands(h){
   $('#handsToggle').disabled = !h.enabled && !currentCamera?.available;
   $('#handsToggle').title = $('#handsToggle').disabled ? 'Enciende primero la cámara' : '';
   $('#handsStatus').textContent=h.error||(h.loading?'Cargando MediaPipe…':!h.enabled?(currentCamera?.available?'Detección en reposo.':'Enciende la cámara para reconocer una mano.'):
-    `${h.fps} FPS manos · ${h.latency_ms??'—'} ms · `+(h.hands.length?(h.hands[0].palm_front&&h.hands[0].open?'Palma frontal estimada · mueve a izquierda y derecha':'Mano visible · abre la palma hacia la cámara'):'No se ve una mano'));
+    `${h.fps} FPS manos · ${h.latency_ms??'—'} ms · `+(h.hands.length?(h.hands[0].gesture?'Gesto: '+(GESTURE_NAMES[h.hands[0].gesture]||h.hands[0].gesture):h.hands[0].palm_front&&h.hands[0].open?'Palma frontal estimada':'Mano visible sin gesto'):'No se ve una mano'));
   $('#waveStatus').textContent=h.event?.message||'';drawHands();
 }
 function drawHands(){
@@ -213,6 +214,9 @@ function drawHands(){
     c.strokeStyle=hand.palm_front&&hand.open?'#61efa0':'#ffc760';
     for(const [a,b] of handEdges){c.beginPath();c.moveTo(pts[a].x,pts[a].y);c.lineTo(pts[b].x,pts[b].y);c.stroke();}
     c.fillStyle='#fff';for(const p of pts){c.beginPath();c.arc(p.x,p.y,3,0,2*Math.PI);c.fill();}
+    if(hand.gesture){const label=GESTURE_NAMES[hand.gesture]||hand.gesture;c.font='bold 18px system-ui';const w=c.measureText(label).width+16;
+      c.fillStyle='#ffd23f';c.strokeStyle='#0d0f1a';c.lineWidth=3;c.fillRect(pts[0].x-w/2,pts[0].y+10,w,28);c.strokeRect(pts[0].x-w/2,pts[0].y+10,w,28);
+      c.fillStyle='#0d0f1a';c.textAlign='center';c.fillText(label,pts[0].x,pts[0].y+30);c.textAlign='left';c.lineWidth=2;}
   }
 }
 setInterval(()=>{drawHands();if(performance.now()-handsReceived>1000)$('#waveStatus').textContent='';},200);

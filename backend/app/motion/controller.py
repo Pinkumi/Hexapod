@@ -98,7 +98,9 @@ class MotionController:
         self._last_connection_check = 0.0
         self.sensor_factory = None  # (bus, config) -> sensores físicos; lo fija la API
         from .follow import Follower
+        from .gestures import GestureEngine
         self.follow = Follower(self)
+        self.gestures = GestureEngine(self)
 
     # --- utilidades -------------------------------------------------------
     @property
@@ -517,6 +519,42 @@ class MotionController:
         self.store.apply(mutate)
         self.log(f'Distancia calibrada: focal efectiva {focal:.0f} px')
         return focal
+
+    # --- gestos (se llaman dentro del ciclo: la planificación va en segundo plano) ---
+    def _background_start(self, build, state, description, after=None):
+        self._require_can_move()
+        if self.executor.busy:
+            raise ValueError('hay un movimiento en curso')
+        version, feet, dz = self.version, [tuple(p) for p in self.feet], self.body_dz
+
+        def job():
+            try:
+                plan = build(feet, dz)
+            except ValueError as exc:
+                with self.lock:
+                    self.log(f'{description} rechazado: {exc}')
+                return
+            with self.lock:
+                if self.version != version or self.executor.busy:
+                    self.log(f'{description} descartado: el estado cambió')
+                    return
+                try:
+                    self._require_can_move()
+                    self._start(plan, state, description, after)
+                except ValueError as exc:
+                    self.log(f'{description} rechazado: {exc}')
+        self._background.submit(job)
+
+    def gesture_action(self, name, params):
+        self._background_start(lambda feet, dz: self._build(name, params, feet, dz), State.ACCION,
+                               f'Gesto: {name}')
+
+    def gesture_step(self, direction):
+        angle = DIRECTIONS[direction]
+        info = self.direction_info(angle)
+        self._check_obstacle(angle, info)
+        self._background_start(lambda feet, dz: self.planner.cycle(feet, dz, angle, info['length']), State.MANUAL,
+                               f'Gesto: paso {direction}' + ('' if info['seen'] else ' (zona no vista)'))
 
     # --- acciones ------------------------------------------------------------
     def request_action(self, name, params, token):

@@ -358,6 +358,7 @@ pre:empty { display: none; }
 .actions-card { grid-column: span 5; }
 .telemetry-card { grid-column: span 5; }
 .follow-card { grid-column: span 5; }
+.gesture-line { padding: 8px 12px; background: #fff; border: 2.5px solid var(--ink); border-radius: 18px; box-shadow: 3px 3px 0 var(--ink); }
 .legs-card { grid-column: span 7; grid-row: span 2; }
 .params-card { grid-column: span 5; }
 .sim-card { grid-column: span 7; }

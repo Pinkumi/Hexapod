@@ -5,7 +5,7 @@ from pathlib import Path
 import math
 import threading
 import time
-from ..robotics.gestures import candidates
+from ..motion.gestures import classify
 
 
 class WaveDetector:
@@ -102,9 +102,11 @@ class HandService:
                     front,opened,normal=palm_properties(landmarks,world,side)
                     center=landmarks[9];width=math.hypot(landmarks[5].x-landmarks[17].x,landmarks[5].y-landmarks[17].y)
                     detected=wave.update(stamp,center.x,center.y,front and opened and category.score>=.7,side,max(.045,width*.55))
-                    hands.append({'points':[{'x':p.x,'y':p.y,'z':p.z} for p in landmarks],
-                        'side':side,'confidence':category.score,'palm_front':front,'open':opened,'normal_z':normal,
-                        'gestures':sorted(candidates([{'x':p.x,'y':p.y,'z':p.z} for p in world], category.score, front))})
+                    points=[{'x':p.x,'y':p.y,'z':p.z} for p in landmarks]
+                    gesture=classify(points,[{'x':p.x,'y':p.y,'z':p.z} for p in world],category.score,
+                                     frame_size=(frame.shape[1],frame.shape[0]))
+                    hands.append({'points':points,'side':side,'confidence':category.score,'palm_front':front,
+                        'open':opened,'normal_z':normal,'gesture':gesture,'gestures':[gesture] if gesture else []})
                     if detected:
                         self._event_id+=1;self.event={'id':self._event_id,'type':'WAVE_DETECTED','message':'SALUDO DETECTADO'};self._event_time=now
                 if not hands: wave.update(stamp,0,0,False)

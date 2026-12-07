@@ -170,7 +170,7 @@ window.renderMotion = function(m) {
   const v = latestVision;
   setText($('#telFps'), v?.enabled ? v.fps + ' FPS' : 'IA apagada');
   setText($('#telAge'), v?.age_seconds != null && v.enabled ? Math.round(v.age_seconds * 1000) + ' ms' : '—');
-  setText($('#telGesture'), m.gestures?.last ? m.gestures.last.label : 'ninguno');
+  setText($('#telGesture'), m.gestures?.last ? m.gestures.last.label : m.gestures?.candidate ? (GESTURE_NAMES[m.gestures.candidate.label] || m.gestures.candidate.label) + '…' : 'ninguno');
   setText($('#telJitter'), `${m.controller.hz} Hz · jitter ${m.controller.jitter_ms} ms`);
   setText($('#telSource'), m.sensors_source || '—');
   $('#simCard').hidden = m.mode === 'FISICO';
@@ -256,4 +256,7 @@ function renderFollow(m) {
     (f.reason ? 'Último: ' + f.reason : f.vision_problem ? 'No disponible: ' + f.vision_problem : 'Listo para seguir.') +
     (f.distance_calibrated ? '' : ' Distancia sin calibrar (obligatoria en modo físico).'));
   if (document.activeElement !== $('#followTurn')) $('#followTurn').checked = f.body_turn;
+  const g = m.gestures || {};
+  setText($('#followGesture'), g.candidate && !g.candidate.latched ? `${GESTURE_NAMES[g.candidate.label] || g.candidate.label} · ${g.candidate.held_s}/${g.candidate.needed_s} s` :
+    g.last ? `${g.last.label} → ${g.last.result}` : g.ignored ? `${g.ignored.label}: ${g.ignored.reason}` : 'ninguno (✋ pausa · 👌 reanuda · ✌️ saluda · 👉👈 paso · 👇☝️ altura)');
 }

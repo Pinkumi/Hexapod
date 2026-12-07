@@ -356,6 +356,7 @@
           <p id="followState" class="muted">Activa la cámara y la IA. Se fija la persona seleccionada o, si no hay, la más centrada.</p>
           <div class="row"><button class="primary" onclick="followStart()"><svg class="ico" aria-hidden="true" focusable="false"><use href="/static/assets/icons.svg#scan"></use></svg> Seguir objetivo</button><button onclick="followCall('stop')">Dejar de seguir</button><button onclick="followCall('resume')">Reanudar</button></div>
           <label class="checkline"><input id="followTurn" type="checkbox" onchange="motionCall('/api/motion/settings',{body_turn:this.checked})"> Girar el cuerpo para centrar la cabeza</label>
+          <p class="gesture-line"><b>Gesto:</b> <span id="followGesture">—</span></p>
           <dl class="mini-readouts">
             <div><dt>Persona fijada</dt><dd id="followTarget">—</dd></div>
             <div><dt>Rumbo</dt><dd id="followBearing">—</dd></div>
