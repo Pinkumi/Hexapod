@@ -45,3 +45,10 @@ el controlador de marcha ni abren los PCA9685.
 
 Cada ejecución produce un resultado JSON y código de salida 0 cuando pasa.
 La interfaz web mantiene los periféricos en simulación.
+
+## Resultados de periféricos — 7 diciembre 2026
+
+- **MPU6050** (0x68): responde con el servidor en modo físico; robot quieto: roll 1,6°, pitch 1,2°, giro z −0,9 °/s. Pendiente marcar «IMU calibrada» desde la web para activar la protección por inclinación (> 20°).
+- **Ultrasónico** (TRIG 27 / ECHO 22, en el conector propio del shield, como en el código de Freenove): 85 lecturas válidas en 6 s, 105,1–105,5 cm, estable. Pendiente: confirmar la distancia real y marcar «Echo verificado» desde la web.
+- **LEDs** (7, placa de conexión **V1.2**): funcionan con `rpi_ws281x` 5.0.0 en GPIO18 y `sudo` (`check_peripherals.py leds --revision 1`, confirmación visual del operador). El audio analógico comparte el PWM: si aparecen parpadeos o colores erróneos, poner `dtparam=audio=off`. El servidor no corre como root, así que todavía no maneja los LEDs.
+- **ADC**: LOAD en la entrada 0 (mide la batería antes del interruptor), fondo de escala 15,72 V con multímetro a 7,95 V; la entrada 4 (CTRL) queda en 0 porque la Raspberry va por USB-C. Entradas 1–3 al aire.

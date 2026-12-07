@@ -8,6 +8,8 @@ dependencies = ["fastapi>=0.115,<1", "uvicorn[standard]>=0.30,<1", "pydantic>=2.
 [project.optional-dependencies]
 vision = ["onnxruntime==1.32.0", "psutil==7.2.2"]
 hands = ["ai-edge-litert==2.3.0"]
+# LEDs de la placa de conexión V1 (GPIO18, PWM/DMA): requiere ejecutar con sudo.
+leds = ["rpi_ws281x==5.0.0"]
 test = ["pytest>=8,<10", "httpx2==2.16.2"]
 
 [tool.pytest.ini_options]
