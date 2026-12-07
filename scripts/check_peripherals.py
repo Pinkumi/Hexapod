@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pruebas locales del MPU6050, el ultrasonido y los siete LEDs."""
+"""Pruebas locales del MPU6050, el ultrasonido, los siete LEDs y el ADC de baterías."""
 import argparse
 import json
 import math
@@ -10,7 +10,9 @@ import sys
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'backend'))
-from app.robotics.drivers import LEDs, MPU6050, Ultrasonic
+from app.robotics.drivers import ADS7830, LEDs, MPU6050, Ultrasonic
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def check_mpu():
@@ -65,6 +67,37 @@ def check_leds(revision):
     return dict(passed=observed in ('s', 'sí', 'si'), revision=revision)
 
 
+def check_adc(full_scale_v, ctrl_v=None, load_v=None, session_factory=None):
+    """Solo lectura del ADS7830 (0x48). No toca los PCA9685 ni envía PWM.
+
+    Usa la sesión I²C exclusiva del banco: si otro proceso tiene el bus, falla sin leer.
+    Con los voltajes del multímetro calcula el fondo de escala de las entradas 0 y 4.
+    """
+    if session_factory is None:
+        from app.commissioning.pca import HardwareSession
+        session_factory = lambda: HardwareSession(ROOT / 'config/local.servo-i2c.lock')
+    session = session_factory()
+    try:
+        adc = ADS7830(session.bus, full_scale_v)
+        channels = {}
+        for channel in range(8):
+            reading = adc.read(channel)
+            channels[channel] = dict(raw=reading['raw'], stable=reading['valid'],
+                                     volts_with_scale=None if reading['voltage'] is None else round(reading['voltage'], 3))
+    finally:
+        session.close()
+    result = dict(passed=all(channels[c]['stable'] for c in (0, 4)), assumed_full_scale_v=full_scale_v, channels=channels)
+    suggestions = {}
+    for label, measured in (('ctrl', ctrl_v), ('load', load_v)):
+        if measured is None:
+            continue
+        options = {c: round(measured * 255 / channels[c]['raw'], 3) for c in (0, 4) if channels[c]['raw']}
+        suggestions[label] = dict(multimeter_v=measured, full_scale_if_channel=options)
+    if suggestions:
+        result['full_scale_suggestions'] = suggestions
+    return result
+
+
 def interrupt(_signum, _frame):
     raise KeyboardInterrupt
 
@@ -77,6 +110,10 @@ def main():
     ultrasonic.add_argument('--echo-3v3', action='store_true', required=True,
                             help='confirma que Echo llega a la Raspberry a 3.3 V como máximo')
     ultrasonic.add_argument('--reference-cm', type=float, required=True)
+    adc = modes.add_parser('adc', help='lee el ADS7830 (solo lectura, sin PWM) y compara con el multímetro')
+    adc.add_argument('--full-scale', type=float, default=15.0, help='fondo de escala supuesto en V (Freenove: 15)')
+    adc.add_argument('--ctrl-v', type=float, help='voltaje de la batería CTRL medido con multímetro')
+    adc.add_argument('--load-v', type=float, help='voltaje de la batería LOAD medido con multímetro')
     leds = modes.add_parser('leds', help='ciclo RGB de bajo brillo con confirmación visual')
     leds.add_argument('--revision', required=True, type=int, choices=(1, 2))
     args = parser.parse_args()
@@ -91,6 +128,8 @@ def main():
             result = check_mpu()
         elif args.device == 'ultrasonic':
             result = check_ultrasonic(args.reference_cm)
+        elif args.device == 'adc':
+            result = check_adc(args.full_scale, args.ctrl_v, args.load_v)
         else:
             result = check_leds(args.revision)
     except KeyboardInterrupt:
