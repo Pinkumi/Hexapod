@@ -1,0 +1,39 @@
+# Progreso del plan de movimiento
+
+Rama `movimiento`, creada desde `main` (3e7eb81). Commit base `349e456` con el trabajo que estaba sin guardar (decisión del usuario: «rama nueva con los cambios»). Un commit local por fase, sin push.
+
+## Fase 0 — Revisión (sin modificar código)
+
+**Qué existe**
+
+- Servidor FastAPI único (`backend/app/main.py`), telemetría por `/ws/telemetry` cada 200 ms y `/ws/control` (solo STOP).
+- Servo Test Center (`commissioning/`): único código que escribe PCA9685 reales (`pca.py`), con sesión I²C exclusiva por `flock` (`config/local.servo-i2c.lock`), clave local, lease y autorización por pulso. Mapa físico en `config/local.servo-mapping.json`: **20/20 canales VERIFICADO (PROVISIONAL)**, 90° = 1500 µs, 10 µs/°, límites 50–120°, ninguno invertido. Cabeza: pan 0x40/13 (lógico 29), tilt 0x40/12 (lógico 28). Coincide con la tabla del plan.
+- `robotics/`: controlador de simulación sobre `MemoryBus` (modos DISARMED/IDLE/MANUAL/GESTURE_CONTROL/AUTONOMOUS…), lease de 2 s, watchdog interno, cinemática y marchas, radar, filtros de gestos, drivers MPU6050/ADS7830/ultrasónico/LED sin E/S en constructores.
+- Visión: YOLOX Nano ONNX (416 px, 2 hilos), IDs temporales, seguimiento de cabeza **simulado** dentro del worker. Manos: MediaPipe palm + landmarks con LiteRT, solo se ejecutan si el botón las activa.
+- Mapeo lógico 0–15 → 0x41 y 16–31 → 0x40 (`channel_address`): igual que Freenove. Ultrasónico TRIG 27 / ECHO 22 en el driver. GPIO4 no se usa en ningún sitio.
+- 66 pruebas Python y la prueba Node del banco pasan antes de empezar.
+
+**Qué falta**
+
+Cinemática con la geometría real, marcha de una pata por vez, acciones (levantarse, saludo, baile…), estados del plan, modo físico armable y bloqueado, calibración de signos/trims/montaje de tibia, batería CTRL/LOAD con umbrales, seguimiento de persona con el cuerpo, gestos del §7, evasión de obstáculos, watchdog externo y panel de movimiento.
+
+**Contradicciones con el plan (se conserva la opción más segura)**
+
+1. Cinemática actual con medidas tipo Freenove (coxa 33, fémur 90, tibia 110) y marco X lateral/Y frontal → se reemplaza por la del §3.
+2. La calibración simulada asigna pan/tilt a los canales 0/1; el plan y el mapa físico usan 29/28 → se usan 29/28.
+3. El Servo Test Center solo confirma que cada canal se mueve en ambos sentidos; no dice el signo geométrico → los 20 signos quedan **sin calibrar** y bloquean el modo físico.
+4. El plan dice que el modelo de MediaPipe incluido reconoce palma, victoria y pulgar; aquí solo está el detector de mano + 21 puntos (sin clasificador de gestos) → todos los gestos se calculan con geometría. No se agregan modelos.
+5. Gestos actuales (OK = caminar, puño = STOP, palma = saludo) y umbral de inclinación 15° → se sustituyen por la tabla del §7 y 20°.
+6. Marcha trípode seleccionable → queda deshabilitada.
+7. ECO limita la IA a 0,7 inferencias/s por diseño (latencia medida ~173 ms); no es el límite del modelo.
+8. Batería: ADS7830 entradas 0 y 4 sin saber cuál es CTRL o LOAD ni el divisor; la configuración del ADC del banco dura solo la sesión → se agrega configuración persistente que exige verificación con multímetro.
+9. Pan actual 50–120° (−40/+30 respecto al frente, signo sin calibrar): la cabeza no puede mirar a los costados ni atrás.
+10. Antes no existía ninguna vía para mover las patas con PWM real; ahora se agrega, bloqueada por defecto.
+
+**Archivos que se tocarán**: nuevo paquete `backend/app/motion/` (configuración, cinemática, planificador, seguridad, gestos, seguimiento, salida, controlador, API); `robotics/` (se retiran controlador, cinemática, gestos, radar y estabilidad antiguos; se conservan drivers de sensores, `LEG_CHANNELS` y `Trajectory`); `commissioning/pca.py` (escritor multicanal en el mismo módulo y misma sesión exclusiva); `commissioning/api.py`; `vision/worker.py` y `vision/hands.py`; `main.py`; `frontend/` (página de movimiento y calibración, barra fija de STOP/EMERGENCIA, estilo); pruebas y documentación.
+
+## Registro por fase
+
+| Fase | Estado | Pruebas | Commit |
+|---|---|---|---|
+| 0 | Hecha | 66 py + 1 node (base) | 349e456 |
