@@ -57,6 +57,15 @@ app.include_router(robot_router)
 app.include_router(servo_router)
 app.mount('/static', StaticFiles(directory=ROOT / 'frontend'), name='static')
 
+
+@app.middleware("http")
+async def revalidate_panel(request, call_next):
+    """El panel cambia con cada versión: el navegador debe revalidar (ETag) en vez de usar copias viejas."""
+    response = await call_next(request)
+    if request.url.path == "/" or request.url.path.startswith("/static/"):
+        response.headers["Cache-Control"] = "no-cache"
+    return response
+
 @app.get("/")
 async def index(): return FileResponse(ROOT / "frontend/index.html")
 
