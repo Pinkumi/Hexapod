@@ -251,7 +251,7 @@ class MotionController:
             raise ValueError('La inclinación sigue por encima del límite')
         if self.physical and self.emergency:
             self.notice = 'Servos cortados: vuelve a activar cada pata con el robot sobre soporte'
-            self._floor_pose()
+            self._activation_pose()
         self.emergency = False
         self.fault = None
         self.block_reason = None
@@ -260,18 +260,26 @@ class MotionController:
         self.log('Rearme: queda DESARMADO')
 
     # --- modo físico -----------------------------------------------------------
-    def _floor_pose(self):
-        """Postura que se comandará en la activación: apoyo en el piso (o en el aire sobre soporte)."""
-        _, radius, *_ = self.planner.stand_up_options()
-        self.feet = self.planner.floor_feet(radius)
-        self.angles = self.planner.angles(self.feet)
-        self.posture, self.body_dz = 'PISO', 0.0
-        self.head = {'head_pan': 90.0, 'head_tilt': 90.0}
-        for name, value in self.head.items():
+    def _activation_pose(self):
+        """Postura del primer pulso: cada servo a 90° de servo (1500 µs), su última referencia en el banco.
+
+        Es la postura con menor salto esperable. Queda como postura INTERMEDIA: sobre el
+        soporte, «Agacharse» lleva las patas a la postura de piso por una trayectoria validada.
+        """
+        angles = {}
+        for name in ALL_JOINTS:
+            joint = self.config.joints[name]
+            value = 90 - (joint.sign or 1) * joint.trim_deg
             low, high = self.limits(name)
             if not low <= value <= high:
-                raise MotionRejected(f'{name}: 90° fuera de los límites físicos {low:.0f}–{high:.0f}°')
+                raise MotionRejected(f'{name}: 90° de servo ({value:.1f}° geométricos) fuera de límites {low:.0f}–{high:.0f}°')
+            angles[name] = value
+        legs = {n: angles[n] for n in LEG_JOINTS}
+        self.feet = [tuple(p) for p in self.kin.forward(legs)]
+        self.angles = legs
+        self.head = {n: angles[n] for n in HEAD_JOINTS}
         self.head_target = dict(self.head)
+        self.posture, self.body_dz = 'INTERMEDIA', 0.0
 
     def set_physical(self, enable, token, secured=False):
         """Cambia SIMULACIÓN ↔ FÍSICO. Nunca envía pulsos: la activación es aparte y por grupo."""
@@ -297,14 +305,15 @@ class MotionController:
                 self.sensors = self.sensor_factory(output.bus, self.config) if self.sensor_factory else \
                     PhysicalSensors(output.bus, self.config)
                 self.rebuild()
-                self._floor_pose()
+                self._activation_pose()
             except Exception:
                 self.physical, self.output, self.sensors = previous
                 output.close()
                 self.rebuild()
                 raise
             self.battery = BatteryGuard(self.config.battery)
-            self.notice = 'Modo FÍSICO: con el robot sobre soporte, activa cada pata y la cabeza (primer pulso).'
+            self.notice = ('Modo FÍSICO: con el robot sobre soporte, activa cada pata y la cabeza (primer pulso a 90° de servo). '
+                           'Después, aún sobre el soporte, Agacharse; apóyalo en el piso y Levantarse.')
             self.log('Modo FÍSICO seleccionado; ninguna salida activa todavía')
         else:
             if self.output.enabled and not secured:

@@ -136,7 +136,8 @@ def test_staged_activation_then_walk_on_fake_bus(rig):
     robot.rebuild()
     token = robot.claim()
     robot.set_physical(True, token)
-    assert robot.mode_name == 'FISICO' and robot.posture == 'PISO'
+    assert robot.mode_name == 'FISICO' and robot.posture == 'INTERMEDIA'
+    assert all(abs(robot.config.joints[n].servo_angle(a) - 90) < 1e-9 for n, a in robot.angles.items())
     assert not pwm_writes(bus), 'cambiar de modo no envía pulsos'
     run(robot, clock, .5)
     token = robot.claim(token)
@@ -156,12 +157,13 @@ def test_staged_activation_then_walk_on_fake_bus(rig):
     robot.arm(token)
     assert robot.state == State.INACTIVO
     before = bus.blocks
-    robot.request_action('levantarse', {}, token)
-    for _ in range(120):
-        token = robot.claim(token)
-        run(robot, clock, 1)
-        if not robot.moving:
-            break
+    for name in ('agacharse', 'levantarse'):   # sobre el soporte: postura de piso; luego, en el piso, de pie
+        robot.request_action(name, {}, token)
+        for _ in range(120):
+            token = robot.claim(token)
+            run(robot, clock, 1)
+            if not robot.moving:
+                break
     assert robot.posture == 'DE_PIE' and bus.blocks > before + 100
     with pytest.raises(ValueError):
         robot.set_physical(False, token)  # armado
@@ -169,7 +171,7 @@ def test_staged_activation_then_walk_on_fake_bus(rig):
     assert (0x40, 0xFD, 0x10) in bus.writes and (0x41, 0xFD, 0x10) in bus.writes
     assert not robot.output.enabled and robot.posture == 'DESCONOCIDA'
     robot.reset(robot.claim(token))
-    assert robot.posture == 'PISO'  # se reactivará comandando la postura de piso
+    assert robot.posture == 'INTERMEDIA'  # se reactivará comandando 90° de servo
     with pytest.raises(ValueError, match='Confirma'):
         robot.activate_group('leg1', robot.claim(token), True) or robot.set_physical(False, robot.claim(token))
     robot.set_physical(False, robot.claim(token), secured=True)
