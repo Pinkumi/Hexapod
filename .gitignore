@@ -26,3 +26,6 @@ models/*.task
 models/hands/
 core
 core.*
+
+# Código de referencia de terceros sin licencia: solo local
+arduino_codigo/
